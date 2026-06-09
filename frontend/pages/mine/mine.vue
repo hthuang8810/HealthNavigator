@@ -4,7 +4,7 @@
       <view class="profile-top">
         <view class="avatar-wrap" @click="chooseAvatar">
           <image
-            :src="userInfo.avatar || '/static/my/touxiang.webp'"
+            :src="userInfo.avatar || '/static/ai/user-avatar.png'"
             mode="aspectFill"
             class="profile-avatar"
             @error="onImageError"
@@ -172,7 +172,7 @@ export default {
       })
     },
     onImageError() {
-      this.userInfo.avatar = '/static/my/touxiang.webp'
+      this.userInfo.avatar = '/static/ai/user-avatar.png'
     },
     chooseAvatar() {
       if (!this.isLogin) {

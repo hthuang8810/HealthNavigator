@@ -1,197 +1,57 @@
-import time
-import os
 import hashlib
+import os
+import re
+import time
 import uuid
 from contextlib import contextmanager
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query
-from fastapi.staticfiles import StaticFiles
+
+import pymysql
+import requests
+import uvicorn
+from fastapi import FastAPI, File, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-import asyncio
-import uvicorn
-import pymysql
-from pymysql import Error
-from datetime import datetime
-
-# 导入RAG相关组件
-from langchain_community.vectorstores import FAISS
-from langchain.embeddings import HuggingFaceEmbeddings
+from fastapi.staticfiles import StaticFiles
 from langchain_community.document_loaders import TextLoader
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_community.vectorstores import FAISS
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import ChatOpenAI
-import requests
-from modelscope.outputs import OutputKeys
-from modelscope.pipelines import pipeline
-from modelscope.utils.constant import Tasks
-from langchain.prompts import (
-    ChatPromptTemplate,
-    SystemMessagePromptTemplate,
-    HumanMessagePromptTemplate,
-)
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnablePassthrough
-from langchain_core.documents import Document
+from langchain.text_splitter import RecursiveCharacterTextSplitter
+from pydantic import BaseModel
+from pymysql import Error
 
-# 配置端口常量 - 便于统一管理
-LOCAL_LLM_PORT = 8000  # 本地大模型使用的端口
-FASTAPI_PORT = 8001  # FastAPI服务使用的端口
+LOCAL_LLM_PORT = 8000
+FASTAPI_PORT = 8001
+WSL_IP = "localhost"
 
-# 数据库连接配置
 DB_CONFIG = {
     "host": "localhost",
     "user": "root",
     "password": "root",
     "database": "rag_project",
     "port": 3306,
-    "charset": "utf8mb4"
+    "charset": "utf8mb4",
 }
 
-# 头像上传目录
-AVATAR_UPLOAD_DIR = "uploads/avatars"
+STATIC_DIR = "static"
+UPLOADS_DIR = "uploads"
+AVATAR_UPLOAD_DIR = os.path.join(UPLOADS_DIR, "avatars")
+KNOWLEDGE_PATH = "D:/workspace/CV_project/HealthNavigator/backend/medical_knowledge.txt"
+EMBEDDING_MODEL_PATH = "D:/workspace/CV_project/HealthNavigator/backend/FlagEmbedding"
+LLM_MODEL_PATH = "/mnt/d/workspace/model/v3-DeepSeek-R1-Distill-Qwen-1.5B"
+DEFAULT_SUBJECT_TITLE = "健康咨询"
+MAX_SUBJECT_TITLE_LENGTH = 12
+TITLE_SUFFIX_PATTERNS = [
+    r"(需要注意什么|需要注意哪些|要注意什么|要注意哪些)$",
+    r"(怎么办|怎么处理|怎么治疗|如何处理|如何治疗)$",
+    r"(吃什么药|用什么药)$",
+    r"(严重吗|正常吗|会传染吗|是什么原因)$",
+]
+
+os.makedirs(STATIC_DIR, exist_ok=True)
 os.makedirs(AVATAR_UPLOAD_DIR, exist_ok=True)
 
 
-# 初始化本地大模型和RAG相关组件
-def init_rag_chain():
-    """初始化RAG链，连接本地大模型"""
-    # 配置WSL的IP地址（请根据实际情况修改）
-    WSL_IP = "localhost"
-
-    # 1. 配置大语言模型（连接WSL中的vLLM服务）
-    chat_model = ChatOpenAI(
-        api_key="none",  # 本地服务无需实际API密钥
-        base_url=f"http://{WSL_IP}:{LOCAL_LLM_PORT}/v1",
-        model="/mnt/d/workspace/model/v3-DeepSeek-R1-Distill-Qwen-1.5B",  # 与vLLM启动时的模型路径完全一致
-        temperature=0.7,  # 控制输出随机性
-        timeout=60  # 延长超时时间
-    )
-
-    # 2. 配置嵌入模型
-    embed_model = HuggingFaceEmbeddings(
-        model_name="D:/workspace/CV_project/HealthNavigator/backend/FlagEmbedding",  # 本地嵌入模型路径
-        model_kwargs={'device': 'cuda'},  # 可改为'cuda'如果有GPU
-        encode_kwargs={'normalize_embeddings': True}
-    )
-
-    # 3. 加载知识库文件
-    knowledge_path = "D:/workspace/CV_project/HealthNavigator/backend/medical_knowledge.txt"
-
-    # 检查知识库文件是否存在
-    if not os.path.exists(knowledge_path):
-        raise FileNotFoundError(f"知识库文件不存在，请检查路径: {knowledge_path}")
-
-    # 加载文档
-    loader = TextLoader(knowledge_path, encoding="utf-8")
-    documents = loader.load()
-
-    # 4. 文本分割
-    text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=300,  # 每个片段的字符数
-        chunk_overlap=50  # 片段重叠字符数
-    )
-    chunks = text_splitter.split_documents(documents)
-
-    # 5. 创建向量数据库
-    db = FAISS.from_documents(chunks, embed_model)
-    retriever = db.as_retriever(
-        search_kwargs={"k": 3}  # 检索最相关的3个片段
-    )
-
-    # 6. 定义提示词模板
-    system_prompt = """请严格根据以下提供的知识库内容回答用户问题。
-如果知识库中没有相关信息，请直接回答"根据提供的信息，我无法回答这个问题"，不要编造内容。
-知识库内容：
-{context}
-"""
-
-    system_message = SystemMessagePromptTemplate.from_template(system_prompt)
-    human_message = HumanMessagePromptTemplate.from_template("{question}")
-    prompt = ChatPromptTemplate.from_messages([system_message, human_message])
-
-    # 7. 定义输出解析器
-    output_parser = StrOutputParser()
-
-    # 8. 构建LCEL链
-    def format_context(docs):
-        """格式化检索到的上下文内容"""
-        return "\n\n".join(doc.page_content for doc in docs)
-
-    # 构建完整的检索-生成链
-    rag_chain = (
-            {
-                "context": retriever | format_context,
-                "question": RunnablePassthrough()
-            }
-            | prompt
-            | chat_model
-            | output_parser
-    )
-
-    # 测试模型连接
-    try:
-        test_url = f"http://{WSL_IP}:{LOCAL_LLM_PORT}/v1/models"
-        response = requests.get(test_url, timeout=10)
-        if response.status_code != 200:
-            print(f"警告: 模型服务响应异常，状态码: {response.status_code}")
-    except requests.exceptions.ConnectionError:
-        print(f"警告: 无法连接到模型服务，请检查IP {WSL_IP} 和端口{LOCAL_LLM_PORT}")
-
-    return rag_chain, chat_model, retriever, WSL_IP
-
-# 使用BERT模型进行文档分割的函数
-def split_text_bert(path):
-    """使用BERT模型进行文档分割"""
-    p = pipeline(
-        task=Tasks.document_segmentation,
-        model='iic/nlp_bert_document-segmentation_chinese-base',
-        model_revision='master'
-    )
-    with open(path, 'r', encoding='utf-8') as f:
-        documents = f.read()
-        result = p(documents=documents)[OutputKeys.TEXT]
-        chunks = result.split("\n")
-        # 过滤空字符串
-        return [Document(page_content=chunk.strip()) for chunk in chunks if chunk.strip()]
-
-
-# 初始化RAG链、聊天模型和检索器
-rag_chain, local_chat_model, retriever, WSL_IP = init_rag_chain()
-
-
-# 数据库连接上下文管理器
-@contextmanager
-def get_db_cursor():
-    conn = None
-    cursor = None
-    try:
-        # 每次操作都重新创建连接（避免旧连接失效）
-        conn = pymysql.connect(
-            host=DB_CONFIG["host"],
-            user=DB_CONFIG["user"],
-            port=DB_CONFIG["port"],
-            password=DB_CONFIG["password"],
-            database=DB_CONFIG["database"],
-            charset=DB_CONFIG["charset"],
-            cursorclass=pymysql.cursors.DictCursor
-        )
-        cursor = conn.cursor()
-        yield cursor  # 提供游标给业务逻辑使用
-        conn.commit()  # 成功则提交事务
-    except Error as e:
-        if conn:
-            conn.rollback()  # 失败则回滚
-        print(f"数据库错误: {str(e)}")
-        yield None  # 出错时返回None
-    finally:
-        # 无论成功失败，都关闭游标和连接
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
-
-
-# 数据模型
 class RegisterRequest(BaseModel):
     phone: str
     password: str
@@ -208,49 +68,268 @@ class Mydata(BaseModel):
     chat_text: str
 
 
-# 密码加密函数
 def encrypt_password(password: str) -> str:
-    """使用SHA-256加密密码"""
     sha256 = hashlib.sha256()
-    sha256.update(password.encode('utf-8'))
+    sha256.update(password.encode("utf-8"))
     return sha256.hexdigest()
 
 
-# FastAPI创建应用程序
+@contextmanager
+def get_db_cursor():
+    conn = None
+    cursor = None
+    try:
+        conn = pymysql.connect(
+            host=DB_CONFIG["host"],
+            user=DB_CONFIG["user"],
+            password=DB_CONFIG["password"],
+            database=DB_CONFIG["database"],
+            port=DB_CONFIG["port"],
+            charset=DB_CONFIG["charset"],
+            cursorclass=pymysql.cursors.DictCursor,
+        )
+        cursor = conn.cursor()
+        yield cursor
+        conn.commit()
+    except Error as exc:
+        if conn:
+            conn.rollback()
+        print(f"[DB Error] {exc}")
+        yield None
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+def init_rag_components():
+    if not os.path.exists(KNOWLEDGE_PATH):
+        raise FileNotFoundError(f"知识库文件不存在: {KNOWLEDGE_PATH}")
+
+    chat_model = ChatOpenAI(
+        api_key="none",
+        base_url=f"http://{WSL_IP}:{LOCAL_LLM_PORT}/v1",
+        model=LLM_MODEL_PATH,
+        temperature=0.3,
+        timeout=60,
+    )
+
+    try:
+        embed_model = HuggingFaceEmbeddings(
+            model_name=EMBEDDING_MODEL_PATH,
+            model_kwargs={"device": "cuda"},
+            encode_kwargs={"normalize_embeddings": True},
+        )
+    except Exception:
+        embed_model = HuggingFaceEmbeddings(
+            model_name=EMBEDDING_MODEL_PATH,
+            model_kwargs={"device": "cpu"},
+            encode_kwargs={"normalize_embeddings": True},
+        )
+
+    loader = TextLoader(KNOWLEDGE_PATH, encoding="utf-8")
+    documents = loader.load()
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=50)
+    chunks = text_splitter.split_documents(documents)
+    db = FAISS.from_documents(chunks, embed_model)
+    retriever = db.as_retriever(search_kwargs={"k": 4})
+
+    try:
+        response = requests.get(f"http://{WSL_IP}:{LOCAL_LLM_PORT}/v1/models", timeout=10)
+        if response.status_code != 200:
+            print(f"[LLM Warning] 模型服务状态异常: {response.status_code}")
+    except requests.exceptions.RequestException as exc:
+        print(f"[LLM Warning] 无法连接模型服务: {exc}")
+
+    return chat_model, retriever
+
+
+local_chat_model, retriever = init_rag_components()
+
+
+def clean_model_output(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = text.replace("<think>", "").replace("</think>", "")
+    cleaned = re.sub(r"```.*?```", "", cleaned, flags=re.S)
+    cleaned = cleaned.replace("\r", "")
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+def clean_subject_title(text: str) -> str:
+    title = clean_model_output(text)
+    title = title.splitlines()[0] if title else ""
+    title = title.replace('"', "").replace("'", "")
+    title = re.sub(r"[，,]", " ", title)
+    title = re.sub(r"[：:。！？!?\(\)\[\]【】]+", "", title)
+    title = re.sub(r"\s+", "", title)
+    for pattern in TITLE_SUFFIX_PATTERNS:
+        title = re.sub(pattern, "", title)
+    title = re.sub(r"[：:。！？!?,，、\-\s]+$", "", title)
+    if not title:
+        return DEFAULT_SUBJECT_TITLE
+    return title[:MAX_SUBJECT_TITLE_LENGTH]
+
+
+def build_subject_title_from_text(user_text: str) -> str:
+    title = clean_model_output(user_text)
+    title = title.splitlines()[0] if title else ""
+    title = re.sub(r"^[我这最近这段时间这两天这几天]+", "", title)
+    title = re.sub(r"[？?。！!；;：:]", "", title)
+    title = re.sub(r"\s+", "", title)
+    for pattern in TITLE_SUFFIX_PATTERNS:
+        title = re.sub(pattern, "", title)
+    title = re.sub(r"^(请问|想问一下|咨询一下)", "", title)
+    title = title.strip("，,、- ")
+    if not title:
+        return DEFAULT_SUBJECT_TITLE
+    return title[:MAX_SUBJECT_TITLE_LENGTH]
+
+
+def retrieve_context(question: str):
+    docs = retriever.invoke(question)
+    context = "\n\n".join(doc.page_content for doc in docs)
+    return docs, context
+
+
+def build_answer_prompt(context: str, question: str) -> str:
+    if not context.strip():
+        return (
+            "你是一个医疗健康问答助手。\n"
+            "当前知识库没有检索到和问题直接相关的内容。\n"
+            "请只返回这句话：根据提供的知识库内容，我无法直接回答这个问题，建议补充更具体的症状、持续时间和伴随表现，或及时线下就医。\n"
+        )
+
+    return f"""你是一个严谨的医疗健康问答助手。
+
+请严格根据下面给出的知识库内容回答用户问题，遵守以下规则：
+1. 只允许使用知识库内容作答。
+2. 如果知识库内容和问题不直接相关，只能回答“根据提供的知识库内容，我无法直接回答这个问题，建议补充更具体的症状、持续时间和伴随表现，或及时线下就医。”
+3. 不要输出思考过程，不要输出 <think> 或 </think>。
+4. 回答要简洁、清楚，优先给出注意事项和是否需要就医的建议。
+
+知识库内容：
+{context}
+
+用户问题：
+{question}
+"""
+
+
+def llm_without_rag(text: str) -> str:
+    try:
+        result = local_chat_model.invoke(text)
+        return result.content
+    except Exception as exc:
+        print(f"[LLM Direct Error] {exc}")
+        return ""
+
+
+def generate_subject_title(user_text: str) -> str:
+    fallback_title = build_subject_title_from_text(user_text)
+    if fallback_title != DEFAULT_SUBJECT_TITLE:
+        return fallback_title
+
+    prompt = (
+        "请根据用户这句话生成一个简短的中文对话标题。\n"
+        f"用户原话：{user_text}\n"
+        "要求：\n"
+        "1. 不超过12个字。\n"
+        "2. 只返回标题文本。\n"
+        "3. 不要解释，不要换行，不要标点，不要输出思考过程。\n"
+    )
+    raw_title = llm_without_rag(prompt)
+    title = clean_subject_title(raw_title)
+    if title == DEFAULT_SUBJECT_TITLE:
+        return fallback_title
+    if len(title) >= MAX_SUBJECT_TITLE_LENGTH and any(keyword in title for keyword in ("注意", "怎么", "什么", "是否")):
+        return fallback_title
+    if len(title) < 3 and fallback_title != DEFAULT_SUBJECT_TITLE:
+        return fallback_title
+    return title or fallback_title
+
+
+def llm(question: str) -> str:
+    try:
+        docs, context = retrieve_context(question)
+        print(f"[RAG Debug] question={question}")
+        print(f"[RAG Debug] docs={len(docs)}")
+        for index, doc in enumerate(docs, start=1):
+            preview = doc.page_content.replace("\n", " ")[:120]
+            print(f"[RAG Debug] doc_{index}={preview}")
+
+        prompt = build_answer_prompt(context, question)
+        result = local_chat_model.invoke(prompt)
+        return clean_model_output(result.content)
+    except Exception as exc:
+        print(f"[LLM Error] {exc}")
+        return f"模型调用失败: {exc}"
+
+
+def llm_stream(question: str, subjectid: int):
+    try:
+        yield f"{subjectid}||"
+
+        docs, context = retrieve_context(question)
+        print(f"[RAG Debug] question={question}")
+        print(f"[RAG Debug] docs={len(docs)}")
+        for index, doc in enumerate(docs, start=1):
+            preview = doc.page_content.replace("\n", " ")[:120]
+            print(f"[RAG Debug] doc_{index}={preview}")
+
+        prompt = build_answer_prompt(context, question)
+        full_content = ""
+
+        for chunk in local_chat_model.stream(prompt):
+            piece = clean_model_output(chunk.content)
+            if not piece:
+                continue
+            full_content += piece
+            yield piece
+
+        full_content = clean_model_output(full_content)
+
+        with get_db_cursor() as cursor:
+            if cursor:
+                try:
+                    cursor.execute(
+                        "INSERT INTO chatcontent (subjectid, text, name) VALUES (%s, %s, %s)",
+                        (subjectid, question, "user"),
+                    )
+                    cursor.execute(
+                        "INSERT INTO chatcontent (subjectid, text, name) VALUES (%s, %s, %s)",
+                        (subjectid, full_content, "ai"),
+                    )
+                    print(f"[DB] 对话已保存, subjectid={subjectid}")
+                except Error as exc:
+                    print(f"[DB Error] 保存对话失败: {exc}")
+    except Exception as exc:
+        print(f"[Stream Error] {exc}")
+        yield f"||流式回答异常: {exc}"
+
+
 app = FastAPI(title="综合API服务", version="1.0.0")
 
-# 配置 CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # 生产环境应指定具体域名
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# 托管静态目录，自动创建目录以防不存在
-static_dir = "static"
-if not os.path.exists(static_dir):
-    os.makedirs(static_dir)
-    print(f"已自动创建静态文件目录: {os.path.abspath(static_dir)}")
-app.mount("/static", StaticFiles(directory=static_dir), name="static")
-
-# 托管头像上传目录
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 
 
-# 用户认证相关路由
 @app.post("/api/register")
 def register(data: RegisterRequest):
-    # 验证手机号格式
     if len(data.phone) != 11:
         return {"code": 1003, "message": "请输入11位手机号"}
-
-    # 验证密码
     if len(data.password) < 6:
         return {"code": 1004, "message": "密码至少6位"}
-
-    # 验证两次密码是否一致
     if data.password != data.confirm_password:
         return {"code": 1005, "message": "两次密码不一致"}
 
@@ -259,27 +338,19 @@ def register(data: RegisterRequest):
             if not cursor:
                 return {"code": 500, "message": "数据库连接失败"}
 
-            # 检查手机号是否已注册
-            cursor.execute("SELECT * FROM count_password WHERE phone = %s", (data.phone,))
+            cursor.execute("SELECT id FROM count_password WHERE phone = %s", (data.phone,))
             if cursor.fetchone():
                 return {"code": 2001, "message": "该手机号已注册"}
 
-            # 加密密码
-            encrypted_pwd = encrypt_password(data.password)
-
-            # 生成用户名（用户+手机号后4位）
             username = f"用户{data.phone[-4:]}"
-
-            # 插入数据库 - 添加avatar字段默认值
+            encrypted_password = encrypt_password(data.password)
             cursor.execute(
-                "INSERT INTO count_password (phone, password, username, avatar) VALUES (%s, %s, %s, %s)",
-                (data.phone, encrypted_pwd, username, "")
+                "INSERT INTO count_password (phone, password, username) VALUES (%s, %s, %s)",
+                (data.phone, encrypted_password, username),
             )
-
             return {"code": 0, "message": "注册成功"}
-
-    except Exception as e:
-        print(f"注册错误: {str(e)}")
+    except Exception as exc:
+        print(f"[Register Error] {exc}")
         return {"code": 500, "message": "服务器错误"}
 
 
@@ -290,27 +361,17 @@ def login(data: LoginRequest):
             if not cursor:
                 return {"code": 500, "message": "数据库连接失败"}
 
-            # 检查手机号是否存在
             cursor.execute("SELECT * FROM count_password WHERE phone = %s", (data.phone,))
             user = cursor.fetchone()
             if not user:
                 return {"code": 1001, "message": "手机号不存在，请注册"}
 
-            # 验证密码
-            encrypted_pwd = encrypt_password(data.password)
-            if user["password"] != encrypted_pwd:
+            if user["password"] != encrypt_password(data.password):
                 return {"code": 1002, "message": "密码错误"}
 
-            # 生成token
             token = str(uuid.uuid4())
+            cursor.execute("UPDATE count_password SET token = %s WHERE id = %s", (token, user["id"]))
 
-            # 更新token到数据库
-            cursor.execute(
-                "UPDATE count_password SET token = %s WHERE id = %s",
-                (token, user["id"])
-            )
-
-            # 返回用户信息，包含头像
             return {
                 "code": 0,
                 "message": "登录成功",
@@ -320,13 +381,12 @@ def login(data: LoginRequest):
                         "id": user["id"],
                         "phone": user["phone"],
                         "username": user["username"],
-                        "avatar": user.get("avatar", "")  # 返回头像URL
-                    }
-                }
+                        "avatar": user.get("avatar", ""),
+                    },
+                },
             }
-
-    except Exception as e:
-        print(f"登录错误: {str(e)}")
+    except Exception as exc:
+        print(f"[Login Error] {exc}")
         return {"code": 500, "message": "服务器错误"}
 
 
@@ -339,65 +399,51 @@ def check_token(token: str = Query(...)):
 
             cursor.execute("SELECT * FROM count_password WHERE token = %s", (token,))
             user = cursor.fetchone()
-
-            if user:
-                return {
-                    "code": 0,
-                    "message": "token有效",
-                    "data": {
-                        "userInfo": {
-                            "id": user["id"],
-                            "phone": user["phone"],
-                            "username": user["username"],
-                            "avatar": user.get("avatar", "")  # 包含头像信息
-                        }
-                    }
-                }
-            else:
+            if not user:
                 return {"code": 401, "message": "token无效或已过期"}
 
-    except Exception as e:
-        print(f"验证token错误: {str(e)}")
+            return {
+                "code": 0,
+                "message": "token有效",
+                "data": {
+                    "userInfo": {
+                        "id": user["id"],
+                        "phone": user["phone"],
+                        "username": user["username"],
+                        "avatar": user.get("avatar", ""),
+                    }
+                },
+            }
+    except Exception as exc:
+        print(f"[Token Error] {exc}")
         return {"code": 500, "message": "服务器错误"}
 
 
-# 头像上传接口
 @app.post("/api/upload-avatar")
-async def upload_avatar(file: UploadFile = File(...), token: str = Query(...)):
-    # 验证文件类型
-    allowed_types = ["image/jpeg", "image/png", "image/gif"]
+async def upload_avatar(request: Request, file: UploadFile = File(...), token: str = Query(...)):
+    allowed_types = {"image/jpeg", "image/png", "image/gif"}
     if file.content_type not in allowed_types:
-        return {"code": 400, "message": "仅支持JPG、PNG、GIF格式的图片"}
+        return {"code": 400, "message": "仅支持 JPG、PNG、GIF 格式图片"}
 
     try:
         with get_db_cursor() as cursor:
             if not cursor:
                 return {"code": 500, "message": "数据库连接失败"}
 
-            # 验证用户token
             cursor.execute("SELECT * FROM count_password WHERE token = %s", (token,))
             user = cursor.fetchone()
             if not user:
                 return {"code": 401, "message": "token无效或已过期"}
 
-            # 生成唯一文件名，避免冲突
             file_ext = file.filename.split(".")[-1] if "." in file.filename else "jpg"
             filename = f"avatar_{user['id']}_{int(time.time())}.{file_ext}"
             file_path = os.path.join(AVATAR_UPLOAD_DIR, filename)
 
-            # 保存文件
-            with open(file_path, "wb") as f:
-                content = await file.read()
-                f.write(content)
+            with open(file_path, "wb") as output:
+                output.write(await file.read())
 
-            # 生成可访问的URL
-            avatar_url = f"http://localhost:{FASTAPI_PORT}/uploads/avatars/{filename}"
-
-            # 更新数据库中的头像URL
-            cursor.execute(
-                "UPDATE count_password SET avatar = %s WHERE id = %s",
-                (avatar_url, user["id"])
-            )
+            avatar_url = str(request.base_url).rstrip("/") + f"/uploads/avatars/{filename}"
+            cursor.execute("UPDATE count_password SET avatar = %s WHERE id = %s", (avatar_url, user["id"]))
 
             return {
                 "code": 0,
@@ -407,17 +453,15 @@ async def upload_avatar(file: UploadFile = File(...), token: str = Query(...)):
                     "userInfo": {
                         "id": user["id"],
                         "username": user["username"],
-                        "avatar": avatar_url
-                    }
-                }
+                        "avatar": avatar_url,
+                    },
+                },
             }
-
-    except Exception as e:
-        print(f"上传头像错误: {str(e)}")
+    except Exception as exc:
+        print(f"[Upload Avatar Error] {exc}")
         return {"code": 500, "message": "服务器错误"}
 
 
-# 原有功能路由
 @app.get("/test1")
 def test1():
     return {"code": 200, "msg": "测试成功", "data": {"message": "Hello, World!"}}
@@ -431,233 +475,97 @@ def test2(count: int, chat_text: str):
 
 @app.post("/test3")
 def test3(data: Mydata):
-    print("test311111111111", data)
+    print("test3", data)
     return {"code": 200, "msg": "测试成功", "data": {"message": "Hello, World!"}}
 
 
 @app.post("/test4")
-async def test4(img1: UploadFile):
-    # 通过img1字段接受文件
-    print("test411111111111", img1)
-    # 文件的filename属性是 文件名
-    print(img1.filename)
-    # 文件的read方法是读取文件内容
-    with open(f"static/{img1.filename}", "wb") as f:
-        content = await img1.read()
-        f.write(content)
-
+async def test4(request: Request, img1: UploadFile):
+    file_path = os.path.join(STATIC_DIR, img1.filename)
+    with open(file_path, "wb") as output:
+        output.write(await img1.read())
     return {
         "code": 200,
         "msg": "文件上传成功",
-        "data": {"img": f"http://localhost:{FASTAPI_PORT}/static/{img1.filename}"}
+        "data": {"img": str(request.base_url).rstrip("/") + f"/static/{img1.filename}"},
     }
-
-
-def llm(text):
-    """使用本地大模型进行单次回答，带RAG增强"""
-    try:
-        # 使用RAG链进行回答
-        return rag_chain.invoke(text)
-    except Exception as e:
-        print(f"大模型调用错误: {e}")
-        return f"模型调用失败: {str(e)}"
-
-
-def llm_without_rag(text):
-    """直接使用本地大模型，不经过RAG（用于生成对话主题等）"""
-    try:
-        result = local_chat_model.invoke(text)
-        return result.content
-    except Exception as e:
-        print(f"大模型直接调用错误: {e}")
-        return f"模型调用失败: {str(e)}"
-
-
-def llm_stream(text, subjectid):
-    """使用本地大模型进行流式回答，带RAG增强（含调试输出）"""
-    try:
-        content = ""
-        # 先返回subjectid，与前端处理逻辑保持一致，使用分隔符
-        yield f"{str(subjectid)}||"
-
-        # 1. 检索相关文档
-        docs = retriever.invoke(text)
-
-        # >>>>>>>>>>> 新增：过滤低相关性文档 <<<<<<<<<<<
-        threshold = 0.5  # 根据你的 embedding 模型调整（例如 Chroma 默认余弦相似度）
-        filtered_docs = []
-        for doc in docs:
-            if hasattr(doc, 'score'):
-                # 如果有相似度分数（如使用 similarity_search_with_relevance_scores）
-                if doc.score >= threshold:
-                    filtered_docs.append(doc)
-            else:
-                # 如果没有分数，用关键词兜底（可选，或直接跳过）
-                # 注意：关键词需根据实际问题动态生成，此处仅为示例
-                keywords = ["空间站", "国际空间站", "ISS", "运营", "2030"]
-                if any(kw in doc.page_content for kw in keywords):
-                    filtered_docs.append(doc)
-        docs = filtered_docs
-
-        # 调试：打印检索到的文档数量和内容摘要（服务端可见）
-        print(f"\n[RAG Debug] 检索问题: '{text}'")
-        print(f"[RAG Debug] 检索到 {len(docs)} 个相关片段")
-        if docs:
-            for i, doc in enumerate(docs, 1):
-                preview = doc.page_content.replace('\n', ' ')[:150]
-                print(f"[RAG Debug] 片段 {i}: {preview}...")
-        else:
-            print("[RAG Debug] 未检索到任何相关知识")
-
-        # 2. 构建上下文
-        context = "\n\n".join(doc.page_content for doc in docs)
-
-        # 3. 构建提示词
-        prompt_text = f"""请严格根据以下知识库内容回答问题。
-
-        - 仅当知识库内容中**明确提及**与问题直接相关的信息时，才据此回答。
-        - 如果知识库内容中**未提及**问题中的关键实体（如事件、时间、人物、机构等），或内容明显无关，请回答：
-          “根据提供的信息，我无法回答这个问题。”
-        - **不要从无关文本中推测、联想或拼凑答案。**
-        - **不要使用你自身的知识补充信息。**
-
-        知识库内容：
-        {context}
-
-        用户问题：{text}
-        """
-
-        # 4. 流式生成回答
-        for chunk in local_chat_model.stream(prompt_text):
-            chunk_content = chunk.content
-            content += chunk_content
-            yield chunk_content
-
-        # 5. 保存对话到数据库
-        with get_db_cursor() as cursor:
-            if cursor:
-                try:
-                    cursor.execute(
-                        "INSERT INTO chatcontent (subjectid, text, name) VALUES (%s, %s, %s)",
-                        (subjectid, text, 'user')
-                    )
-                    cursor.execute(
-                        "INSERT INTO chatcontent (subjectid, text, name) VALUES (%s, %s, %s)",
-                        (subjectid, content, 'ai')
-                    )
-                    print(f"[DB] 对话已保存，subjectid: {subjectid}")
-                except Error as e:
-                    print(f"[DB Error] 保存对话失败: {e}")
-
-    except Exception as e:
-        error_msg = f"||流式回答异常: {str(e)}"
-        print(f"[Error] 流式回答错误: {e}")
-        yield error_msg
 
 
 @app.get("/chat")
 async def chat(text: str):
-    """非流式对话接口，带RAG增强"""
-    ai_content = llm(text)
-    return {"code": 2000, "content": ai_content}
+    return {"code": 2000, "content": llm(text)}
 
 
 @app.get("/stream")
 async def stream(text: str, subjectid: int):
-    """流式对话接口，带RAG增强"""
-    # 如果subjectid为0，生成新的对话主题
     if subjectid == 0:
         try:
-            # 使用本地模型生成对话主题（不使用RAG）
-            title = llm_without_rag(
-                f"用户的对话内容是:{text},请帮我生成一个对话主题,要求只返回主题的文字,不要返回其他任何内容"
-            )
-
+            title = generate_subject_title(text)
             with get_db_cursor() as cursor:
                 if cursor:
-                    sql = "INSERT INTO subject (title) VALUES (%s)"
-                    cursor.execute(sql, (title,))
+                    cursor.execute("INSERT INTO subject (title) VALUES (%s)", (title,))
                     subjectid = cursor.lastrowid
-                    print(f"新创建对话主题，subjectid: {subjectid}")
                 else:
-                    # 数据库连接失败时使用时间戳作为临时ID
                     subjectid = int(time.time())
-                    print(f"数据库连接失败，使用临时subjectid: {subjectid}")
-        except Exception as e:
+        except Exception as exc:
+            print(f"[Subject Error] {exc}")
             subjectid = int(time.time())
-            print(f"生成对话主题错误: {e}, 使用临时subjectid: {subjectid}")
 
     return StreamingResponse(llm_stream(text, subjectid), media_type="text/plain")
 
 
 @app.get("/get_subject")
 async def get_subject():
-    """获取所有对话主题，最多返回20条最新记录"""
     try:
-        # 正确使用上下文管理器获取游标
         with get_db_cursor() as cursor:
             if not cursor:
                 return {"code": 500, "message": "数据库连接失败", "data": []}
 
             try:
-                # 尝试按创建时间倒序查询（最新的在前），最多20条
-                sql = "SELECT * FROM subject ORDER BY create_time DESC LIMIT 0, 20"
-                cursor.execute(sql)
-                subjects = cursor.fetchall()
-                print(f"成功查询到{len(subjects)}条对话主题")
-                return {"code": 0, "message": "查询成功", "data": subjects}
-            except Error as e:
-                # 如果create_time字段不存在，使用id排序
-                if "Unknown column 'create_time'" in str(e):
-                    sql = "SELECT * FROM subject ORDER BY id DESC LIMIT 0, 20"
-                    cursor.execute(sql)
-                    subjects = cursor.fetchall()
-                    return {"code": 0, "message": "查询成功", "data": subjects}
+                cursor.execute("SELECT * FROM subject ORDER BY create_time DESC LIMIT 0, 20")
+            except Error as exc:
+                if "Unknown column 'create_time'" in str(exc):
+                    cursor.execute("SELECT * FROM subject ORDER BY id DESC LIMIT 0, 20")
                 else:
-                    print(f"查询主题失败: {str(e)}")
-                    return {"code": 500, "message": f"查询失败: {str(e)}", "data": []}
-    except Exception as e:
-        print(f"get_subject接口异常: {str(e)}")
-        return {"code": 500, "message": f"服务器异常: {str(e)}", "data": []}
+                    raise
+
+            return {"code": 0, "message": "查询成功", "data": cursor.fetchall()}
+    except Exception as exc:
+        print(f"[Get Subject Error] {exc}")
+        return {"code": 500, "message": f"服务器异常: {exc}", "data": []}
 
 
 @app.get("/get_chatcontent_at_subjectid")
 def get_chatcontent_at_subjectid(subjectid: int):
-    """根据subjectid获取对应的聊天内容，最多返回10条记录"""
-    # 验证输入参数
-    if not isinstance(subjectid, int) or subjectid <= 0:
+    if subjectid <= 0:
         return {"code": 400, "message": "无效的subjectid", "data": []}
 
     try:
-        # 正确使用上下文管理器获取游标
         with get_db_cursor() as cursor:
             if not cursor:
                 return {"code": 500, "message": "数据库连接失败", "data": []}
 
             try:
-                # 使用参数化查询防止SQL注入，最多返回10条
-                sql = "SELECT * FROM chatcontent WHERE subjectid = %s ORDER BY create_time ASC LIMIT 0, 10"
-                cursor.execute(sql, (subjectid,))
-                chat_contents = cursor.fetchall()
-                print(f"成功查询到subjectid={subjectid}的{len(chat_contents)}条聊天记录")
-                return {"code": 0, "message": "查询成功", "data": chat_contents}
-            except Error as e:
-                # 如果create_time字段不存在，使用id排序
-                if "Unknown column 'create_time'" in str(e):
-                    sql = "SELECT * FROM chatcontent WHERE subjectid = %s ORDER BY id ASC LIMIT 0, 10"
-                    cursor.execute(sql, (subjectid,))
-                    chat_contents = cursor.fetchall()
-                    return {"code": 0, "message": "查询成功", "data": chat_contents}
+                cursor.execute(
+                    "SELECT * FROM chatcontent WHERE subjectid = %s ORDER BY create_time ASC LIMIT 0, 50",
+                    (subjectid,),
+                )
+            except Error as exc:
+                if "Unknown column 'create_time'" in str(exc):
+                    cursor.execute(
+                        "SELECT * FROM chatcontent WHERE subjectid = %s ORDER BY id ASC LIMIT 0, 50",
+                        (subjectid,),
+                    )
                 else:
-                    print(f"查询聊天内容失败: {str(e)}")
-                    return {"code": 500, "message": f"查询失败: {str(e)}", "data": []}
-    except Exception as e:
-        print(f"get_chatcontent_at_subjectid接口异常: {str(e)}")
-        return {"code": 500, "message": f"服务器异常: {str(e)}", "data": []}
+                    raise
+
+            return {"code": 0, "message": "查询成功", "data": cursor.fetchall()}
+    except Exception as exc:
+        print(f"[Get Chat Error] {exc}")
+        return {"code": 500, "message": f"服务器异常: {exc}", "data": []}
 
 
 if __name__ == "__main__":
-    # FastAPI服务使用8001端口
-    print(f"FastAPI服务将在 {FASTAPI_PORT} 端口启动")
-    print(f"本地大模型连接地址: http://{WSL_IP}:{LOCAL_LLM_PORT}/v1")
+    print(f"FastAPI 服务将在 {FASTAPI_PORT} 端口启动")
+    print(f"本地大模型地址: http://{WSL_IP}:{LOCAL_LLM_PORT}/v1")
     uvicorn.run(app, host="0.0.0.0", port=FASTAPI_PORT)

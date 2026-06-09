@@ -124,6 +124,9 @@
 import zeromarkdownview from '@/uni_modules/zero-markdown-view/components/zero-markdown-view/zero-markdown-view.vue'
 import { nextTick } from 'vue'
 
+const ASSISTANT_AVATAR = '/static/ai/assistant-avatar.png'
+const USER_AVATAR = '/static/ai/user-avatar.png'
+
 export default {
   components: {
     zeromarkdownview
@@ -238,7 +241,7 @@ export default {
       this.arr = chatData.map((item) => {
         const isUser = item.name === 'user' || item.name === 'users'
         return {
-          touxiang: isUser ? '/static/ai/头像2.jpg' : '/static/ai/头像1.jpg',
+          touxiang: isUser ? USER_AVATAR : ASSISTANT_AVATAR,
           flag: isUser ? 4 : 1,
           text: item.text || ''
         }
@@ -262,7 +265,7 @@ export default {
       this.msg = ''
       this.arr.push({
         flag: 4,
-        touxiang: '/static/ai/头像2.jpg',
+        touxiang: USER_AVATAR,
         text: chattext
       })
       this.scrollToBottom()
@@ -289,7 +292,7 @@ export default {
           } else if (count === 1) {
             this.arr.push({
               flag: 1,
-              touxiang: '/static/ai/头像1.jpg',
+              touxiang: ASSISTANT_AVATAR,
               text: chunkText
             })
             count += 1
@@ -317,7 +320,7 @@ export default {
           const imgPath = result.tempFilePaths[0]
           this.arr.push({
             flag: 5,
-            touxiang: '/static/ai/头像2.jpg',
+            touxiang: USER_AVATAR,
             img: imgPath
           })
           this.scrollToBottom()
@@ -534,6 +537,8 @@ export default {
   width: 60rpx;
   height: 60rpx;
   border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.88);
   box-shadow: 0 8rpx 20rpx rgba(16, 35, 29, 0.12);
 }
 

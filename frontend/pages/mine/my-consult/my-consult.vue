@@ -57,7 +57,7 @@ export default {
       pendingConsult: [
         {
           id: 1001,
-          doctorAvatar: '/static/zhuye/1.jpg',
+          doctorAvatar: '/static/ai/assistant-avatar.png',
           doctorName: '张医生',
           doctorDept: '内科',
           consultTime: '2026-06-09 14:30'
@@ -66,7 +66,7 @@ export default {
       finishedConsult: [
         {
           id: 1002,
-          doctorAvatar: '/static/zhuye/2.jpg',
+          doctorAvatar: '/static/ai/assistant-avatar.png',
           doctorName: '李医生',
           doctorDept: '儿科',
           consultTime: '2026-06-07 09:15'
