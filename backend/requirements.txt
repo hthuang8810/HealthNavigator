@@ -1,0 +1,27 @@
+# Web框架
+fastapi==0.115.0
+uvicorn==0.30.6
+starlette==0.38.6
+pydantic==2.9.2
+
+# 数据库
+pymysql==1.1.1
+
+# LangChain RAG
+langchain==0.3.3
+langchain-community==0.3.2
+langchain-core==0.3.10
+langchain-openai==0.2.2
+
+# 嵌入模型
+langchain-huggingface==0.1.0
+sentence-transformers==3.1.1
+
+# 向量数据库
+faiss-cpu==1.8.0
+
+# ModelScope (文档分割)
+modelscope==1.19.0
+
+# 工具库
+requests==2.32.3

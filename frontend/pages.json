@@ -1,0 +1,120 @@
+{
+  "pages": [
+    {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "登录"
+      }
+    },
+    {
+      "path": "pages/register/register",
+      "style": {
+        "navigationBarTitleText": "注册"
+      }
+    },
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "首页"
+      }
+    },
+    {
+      "path": "pages/job/job",
+      "style": {
+        "navigationBarTitleText": "求职招聘"
+      }
+    },
+    {
+      "path": "pages/ai-consult/ai-consult",
+      "style": {
+        "navigationBarTitleText": "AI问诊"
+      }
+    },
+    {
+      "path": "pages/mine/mine",
+      "style": {
+        "navigationBarTitleText": "个人中心"
+      }
+    },
+    {
+    	"path" : "pages/hospital/hospital",
+    	"style" : 
+    	{
+    		"navigationBarTitleText" : ""
+    	}
+    },
+    {
+    	"path" : "pages/drug/drug",
+    	"style" : 
+    	{
+    		"navigationBarTitleText" : ""
+    	}
+    },
+    {
+    	"path" : "pages/mine/my-consult/my-consult",
+    	"style" : 
+    	{
+    		"navigationBarTitleText" : ""
+    	}
+    },
+    {
+    	"path" : "pages/mine/my-jobs/my-jobs",
+    	"style" : 
+    	{
+    		"navigationBarTitleText" : ""
+    	}
+    },
+    {
+    	"path" : "pages/mine/health-record/health-record",
+    	"style" : 
+    	{
+    		"navigationBarTitleText" : ""
+    	}
+    },
+    {
+    	"path" : "pages/mine/settings/settings",
+    	"style" : 
+    	{
+    		"navigationBarTitleText" : ""
+    	}
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "医疗健康助手",
+    "navigationBarBackgroundColor": "#F8F8F8",
+    "backgroundColor": "#F8F8F8"
+  },
+  "tabBar": {
+    "color": "#999",
+    "selectedColor": "#36D1DC",
+    "backgroundColor": "#fff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页",
+        "iconPath": "/static/bottom/sy.png",
+        "selectedIconPath": "/static/bottom/sy1.png"
+      },
+      {
+        "pagePath": "pages/job/job",
+        "text": "求职",
+        "iconPath": "/static/bottom/qz.png",
+        "selectedIconPath": "/static/bottom/qz1.png"
+      },
+      {
+        "pagePath": "pages/ai-consult/ai-consult",
+        "text": "AI问诊",
+        "iconPath": "/static/bottom/aiwz.png",
+        "selectedIconPath": "/static/bottom/aiwz1.png"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "text": "我的",
+        "iconPath": "/static/bottom/grzx.png",
+        "selectedIconPath": "/static/bottom/grzx1.png"
+      }
+    ]
+  }
+}

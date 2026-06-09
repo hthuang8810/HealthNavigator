@@ -1,0 +1,56 @@
+# --- LLaMA-Factory (external framework, clone separately) ---
+LLaMA-Factory/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# --- Large model weight files ---
+*.bin
+*.safetensors
+*.pth
+*.pt
+
+# --- Model download directories ---
+backend/FlagEmbedding/
+
+# --- Node / JavaScript ---
+node_modules/
+
+# --- Environment files ---
+.env
+.env.*
+
+# --- Claude Code local config ---
+.claude/
+
+# --- IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# --- OS files ---
+.DS_Store
+Thumbs.db
+
+# --- Build artifacts ---
+dist/
+build/
+*.log
+
+# --- Training output directories (anywhere) ---
+saves/
+checkpoint*/
+output/
+offload/
+
+# --- Docs (personal notes) ---
+docs/
