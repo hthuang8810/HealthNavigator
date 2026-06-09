@@ -1,59 +1,91 @@
-# HealthNavigator 智慧健康助理
+# HealthNavigator
 
-基于 RAG（检索增强生成）技术的医疗健康咨询 AI 助手，采用 UniApp 移动端 + FastAPI 后端 + 本地大模型（DeepSeek-R1-1.5B）的全栈架构。
+智慧健康助理，一个基于 RAG 的移动端医疗健康咨询应用。项目采用 UniApp 前端、FastAPI 后端、MySQL 持久化，以及本地大模型推理服务（DeepSeek-R1-1.5B via vLLM）。
+
+## 项目概览
+
+- 前端：UniApp（Vue 3），面向手机端使用
+- 后端：FastAPI，单文件入口在 `backend/main.py`
+- 检索：`FlagEmbedding` 本地向量化 + `FAISS`
+- 大模型：WSL 中运行的 vLLM OpenAI 兼容接口
+- 数据库：MySQL，保存用户、会话主题、聊天记录
+
+## 当前目录结构
+
+```text
+HealthNavigator/
+├─ backend/                     FastAPI 后端
+│  ├─ main.py                   后端入口
+│  ├─ requirements.txt          后端依赖
+│  ├─ medical_knowledge.txt     医疗知识库
+│  └─ FlagEmbedding/            本地嵌入模型目录
+├─ frontend/                    UniApp 前端
+│  ├─ pages/                    页面
+│  ├─ static/                   静态资源
+│  ├─ pages.json                路由配置
+│  └─ manifest.json             UniApp 配置
+├─ training/                    微调数据与脚本
+├─ docs/                        项目文档
+├─ AGENTS.md
+└─ README.md
+```
+
+## 运行环境
+
+### Python 环境
+
+项目当前使用 Conda 环境：
+
+```bash
+conda activate health_navigator
+```
+
+已知环境路径：
+
+```text
+D:\DevelopmentTools\anaconda3\envs\health_navigator
+```
+
+### 基础要求
+
+- Python 3.10+
+- MySQL 8.0+
+- WSL2
+- CUDA 11.8+（如果希望模型侧使用 GPU）
+- HBuilderX（推荐用于 UniApp 调试）
 
 ## 技术架构
 
-```
-客户端层：UniApp (Vue3) 跨平台移动应用
-服务端层：FastAPI (Python) RESTful API
-数据层：  MySQL (用户数据/对话记录) + FAISS (向量检索)
-AI 层：   DeepSeek-R1-Distill-Qwen-1.5B (vLLM) + FlagEmbedding + LangChain
-```
-
-## 环境要求
-
-| 组件 | 要求 |
-|------|------|
-| Python | 3.10+（推荐使用 Conda 管理） |
-| Node.js | 16+（前端开发） |
-| MySQL | 8.0+ |
-| CUDA | 11.8+（GPU 推理加速） |
-| WSL2 | Ubuntu（用于部署 vLLM 模型服务） |
-| HBuilderX | UniApp 开发 IDE |
-
-## 项目结构
-
-```
-HealthNavigator/
-├── backend/                  # FastAPI 后端服务
-│   ├── main.py               # 主应用入口
-│   ├── FlagEmbedding/        # 本地嵌入模型
-│   └── medical_knowledge.txt  # 医疗知识库
-├── frontend/                 # UniApp 前端项目
-├── training/                 # 模型微调（训练数据、预处理脚本）
-│   ├── preprocess_data.py
-│   └── data/
-├── docs/                     # 项目文档
-└── README.md
+```text
+UniApp App
+   ↓
+FastAPI Backend
+   ├─ 用户注册 / 登录 / Token 校验
+   ├─ 问诊流式接口 /stream
+   ├─ 聊天记录与主题管理
+   └─ 头像上传
+   ↓
+RAG Pipeline
+   ├─ FlagEmbedding
+   ├─ FAISS Top-K 检索
+   ├─ LangChain Prompt 构造
+   └─ vLLM 本地模型服务
+   ↓
+MySQL
 ```
 
----
+## 数据库准备
 
-## 启动步骤
-
-### 第一步：数据库准备
-
-1. 安装并启动 MySQL 服务
-
-2. 创建数据库和数据表：
+### 1. 创建数据库
 
 ```sql
 CREATE DATABASE rag_project CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
-
 USE rag_project;
+```
 
--- 用户表
+### 2. 创建数据表
+
+```sql
 CREATE TABLE count_password (
     id INT PRIMARY KEY AUTO_INCREMENT,
     phone VARCHAR(20) NOT NULL,
@@ -63,14 +95,12 @@ CREATE TABLE count_password (
     token VARCHAR(255)
 );
 
--- 对话主题表
 CREATE TABLE subject (
     id INT PRIMARY KEY AUTO_INCREMENT,
     title VARCHAR(255),
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
--- 聊天内容表
 CREATE TABLE chatcontent (
     id INT PRIMARY KEY AUTO_INCREMENT,
     subjectid INT,
@@ -80,7 +110,9 @@ CREATE TABLE chatcontent (
 );
 ```
 
-3. 确认数据库连接配置（`backend/main.py` 中的 `DB_CONFIG`）：
+### 3. 后端数据库配置
+
+当前后端配置位于 `backend/main.py`：
 
 ```python
 DB_CONFIG = {
@@ -89,130 +121,236 @@ DB_CONFIG = {
     "password": "root",
     "database": "rag_project",
     "port": 3306,
-    "charset": "utf8mb4"
+    "charset": "utf8mb4",
 }
 ```
 
-> 如果你的 MySQL 用户名/密码不同，请修改此配置。
+如果你的本地 MySQL 账号密码不同，需要先修改这里。
 
----
+## 启动模型服务
 
-### 第二步：启动大模型服务（WSL 环境）
+模型服务运行在 WSL 中，默认端口 `8000`。
 
-大模型通过 vLLM 框架在 WSL2 中部署，提供 OpenAI 兼容的 API 接口。
-
-1. 打开 WSL 终端（Ubuntu）
-
-2. 激活 vLLM 环境：
+### 1. 打开 WSL 终端并激活模型环境
 
 ```bash
 conda activate vllm1
 ```
 
-3. 启动 vLLM 模型服务：
+### 2. 启动 vLLM OpenAI 接口
 
 ```bash
 python3 -m vllm.entrypoints.openai.api_server \
-    --model /mnt/d/workspace/model/v3-DeepSeek-R1-Distill-Qwen-1.5B \
-    --host 0.0.0.0 \
-    --port 8000 \
-    --gpu-memory-utilization 0.8 \
-    --max-model-len 4096
+  --model /mnt/d/workspace/model/v3-DeepSeek-R1-Distill-Qwen-1.5B \
+  --host 0.0.0.0 \
+  --port 8000 \
+  --gpu-memory-utilization 0.8 \
+  --max-model-len 4096
 ```
 
-4. 验证模型服务是否启动成功：
+### 3. 验证模型服务
 
 ```bash
 curl http://localhost:8000/v1/models
 ```
 
-> 应返回模型列表 JSON。服务启动需要约 30 秒加载模型权重。
+返回模型列表即表示服务可用。
 
----
+## 启动后端
 
-### 第三步：启动后端服务（Windows）
-
-1. 打开新的终端窗口，激活 Python 环境：
+### 1. 激活 Python 环境
 
 ```bash
-conda activate llm_env
+conda activate health_navigator
 ```
 
-2. 进入后端目录：
+### 2. 进入后端目录
 
 ```bash
 cd D:\workspace\CV_project\HealthNavigator\backend
 ```
 
-3. 安装依赖（首次运行）：
+### 3. 安装依赖
+
+推荐直接使用依赖文件：
 
 ```bash
-pip install fastapi uvicorn pymysql langchain langchain-community langchain-openai faiss-cpu modelscope
+pip install -r requirements.txt
 ```
 
-4. 启动 FastAPI 服务：
+如果你需要手工安装，当前核心依赖包括：
+
+- fastapi
+- uvicorn
+- pymysql
+- requests
+- langchain
+- langchain-community
+- langchain-openai
+- langchain-huggingface
+- sentence-transformers
+- faiss-cpu
+
+### 4. 启动 FastAPI
 
 ```bash
 uvicorn main:app --host 0.0.0.0 --port 8001
 ```
 
-5. 验证后端服务：
+### 5. 验证后端
 
-浏览器访问 `http://localhost:8001/docs` 可查看 Swagger API 文档。
+打开：
 
-> 启动时会自动加载 FlagEmbedding 嵌入模型和 FAISS 向量索引，首次启动可能需要 1-2 分钟。
+```text
+http://localhost:8001/docs
+```
 
----
+首次启动会加载嵌入模型和 FAISS 索引，耗时可能较长。
 
-### 第四步：启动前端应用
+## 启动前端
 
-前端使用 UniApp 框架开发，推荐使用 HBuilderX 进行开发和调试。
+前端当前是标准 UniApp 项目，推荐使用 HBuilderX 运行。
 
-**方式一：HBuilderX（推荐）**
+### 推荐方式：HBuilderX
 
 1. 打开 HBuilderX
-2. 导入项目：文件 → 导入 → 从本地目录导入 → 选择 `frontend/`
-3. 运行：运行 → 运行到浏览器 / 运行到手机模拟器
+2. 导入目录 `frontend/`
+3. 运行到浏览器或手机模拟器
 
-**方式二：命令行**
+### 说明
+
+- 前端当前请求地址写死为 `http://localhost:8001`
+- 登录、注册页部分请求使用 `127.0.0.1:8001`
+- 如果你在真机、局域网或其他端口调试，需要同步修改前端接口地址
+
+涉及页面包括但不限于：
+
+- `frontend/pages/ai-consult/ai-consult.vue`
+- `frontend/pages/login/login.vue`
+- `frontend/pages/register/register.vue`
+- `frontend/pages/mine/mine.vue`
+
+## 已实现的核心能力
+
+### 前端
+
+- 首页医疗功能导航
+- AI 问诊页
+- 问诊历史抽屉
+- 个人中心
+- 头像上传与展示
+- 我的问诊 / 求职 / 健康记录页面框架
+
+### 后端
+
+- `POST /api/register` 用户注册
+- `POST /api/login` 用户登录
+- `GET /api/check-token` token 校验
+- `POST /api/upload-avatar` 上传头像
+- `GET /chat` 非流式问答
+- `GET /stream` 流式问答
+- `GET /get_subject` 会话主题列表
+- `GET /get_chatcontent_at_subjectid` 会话历史
+
+## RAG 说明
+
+当前后端在 `backend/main.py` 中完成以下流程：
+
+1. 读取 `medical_knowledge.txt`
+2. 用 `RecursiveCharacterTextSplitter` 切分文本
+3. 使用 `HuggingFaceEmbeddings` 进行向量化
+4. 建立 FAISS 向量索引
+5. 根据用户问题检索上下文
+6. 构造提示词并调用本地模型
+7. 流式返回问答结果并保存聊天记录
+
+### 当前实现细节
+
+- 知识库路径：`backend/medical_knowledge.txt`
+- 嵌入模型路径：`backend/FlagEmbedding`
+- 模型接口地址：`http://localhost:8000/v1`
+- 默认会话标题兜底：`健康咨询`
+
+## 微调相关
+
+项目保留了训练相关目录：
+
+- `training/`
+- `LLaMA-Factory/`
+
+如需继续做微调，可参考 `docs/` 中已有记录。常见流程：
 
 ```bash
-cd D:\workspace\CV_project\HealthNavigator\frontend
-npm install
-npm run dev:h5
+cd LLaMA-Factory
+pip install -e ".[torch,metrics]"
+llamafactory-cli train ../training/deepseek_lora_sft.yaml
 ```
 
-> 前端默认请求后端地址为 `http://localhost:8001`，如后端部署在其他地址请修改前端请求配置。
+## 当前文档
 
----
+项目文档集中在 `docs/`：
 
-## 完整启动顺序总结
-
-```
-1. 启动 MySQL 服务
-2. [WSL] conda activate vllm1 → 启动 vLLM 模型服务 (端口 8000)
-3. [Windows] conda activate llm_env → 启动 FastAPI 后端 (端口 8001)
-4. [HBuilderX/命令行] 启动前端应用
-```
-
-## 端口说明
-
-| 服务 | 端口 | 说明 |
-|------|------|------|
-| vLLM 大模型服务 | 8000 | WSL 中运行，提供 OpenAI 兼容 API |
-| FastAPI 后端 | 8001 | Windows 中运行，处理业务逻辑和 RAG |
-| MySQL | 3306 | 数据库服务 |
+- `docs/technical_doc.md`
+- `docs/backend_architecture.md`
+- `docs/model_deploy_finetune.md`
+- `docs/cmd_wsl_model_deploy.txt`
+- `docs/cmd_conda.txt`
+- `docs/backend_live_test_issues_2026-06-09.md`
 
 ## 常见问题
 
-**Q: 后端启动报 "知识库文件不存在"**
-A: 确认 `backend/medical_knowledge.txt` 文件存在。
+### 1. 后端启动时报知识库文件不存在
 
-**Q: 模型服务连接失败**
-A: 检查 WSL 中 vLLM 是否正常运行，确认 Windows 可以访问 `localhost:8000`。
+检查以下目录是否存在：
 
-**Q: 数据库连接失败**
-A: 确认 MySQL 服务已启动，且 `DB_CONFIG` 中的用户名密码正确。
+```text
+backend/medical_knowledge.txt
+backend/FlagEmbedding/
+```
 
-**Q: GPU 显存不足**
-A: 调低 `--gpu-memory-utilization` 参数（如 0.6），或减小 `--max-model-len`。
+### 2. 后端启动后无法访问模型
+
+检查：
+
+- WSL 中 vLLM 是否正在运行
+- `http://localhost:8000/v1/models` 是否可访问
+
+### 3. 前端能打开，但接口报错
+
+大概率是以下问题之一：
+
+- 后端没有启动
+- 前端写死的接口地址与当前实际地址不一致
+- 手机真机调试时仍在访问 `localhost`
+
+### 4. 首次启动很慢
+
+这是正常现象，原因通常是：
+
+- 嵌入模型首次加载
+- FAISS 索引初始化
+- 本地大模型服务冷启动
+
+## 推荐启动顺序
+
+```text
+1. 启动 MySQL
+2. 在 WSL 中启动 vLLM（8000）
+3. 在 Windows 中启动 FastAPI（8001）
+4. 用 HBuilderX 启动 UniApp 前端
+```
+
+## 最近状态说明
+
+当前代码已经完成以下修正：
+
+- 后端 `/chat` 与 `/stream` 统一到同一套 RAG 逻辑
+- 去掉了无关的错误检索过滤逻辑
+- 会话标题生成改为更稳定的规则优先策略
+- AI 与用户默认头像资源已更新
+
+如果你准备继续开发，建议优先关注：
+
+- 前端接口地址抽离成统一配置
+- 后端从单文件拆分模块
+- 清洗 `medical_knowledge.txt`，提升回答质量
