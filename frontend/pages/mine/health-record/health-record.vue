@@ -1,61 +1,64 @@
 <template>
-  <view class="health-container">
-    <!-- 顶部标题栏 -->
-    <view class="nav-bar">
-      <text class="nav-title">健康管理</text>
+  <view class="app-shell top-safe sub-page">
+    <view class="sub-hero glass-card">
+      <text class="capsule">Health Metrics</text>
+      <text class="sub-title">健康档案</text>
+      <text class="sub-desc">这里展示个人健康总览和每日打卡，更像 Apple Health 的轻量化摘要页。</text>
     </view>
 
-    <!-- 健康数据概览卡片 -->
-    <view class="health-data-card">
-      <view class="data-item">
-        <text class="data-title">今日步数</text>
-        <text class="data-value">{{ stepCount }} 步</text>
-        <text class="data-tip">目标：10000 步</text>
-      </view>
-      <view class="data-item">
-        <text class="data-title">睡眠时长</text>
-        <text class="data-value">{{ sleepDuration }} 小时</text>
-        <text class="data-tip">建议：7 - 9 小时</text>
-      </view>
-      <view class="data-item">
-        <text class="data-title">卡路里消耗</text>
-        <text class="data-value">{{ calorieBurned }} 大卡</text>
-        <text class="data-tip">昨日：{{ yesterdayCalorie }} 大卡</text>
-      </view>
-    </view>
-
-    <!-- 健康建议区域 -->
-    <view class="health-tips">
-      <view class="tips-header">
-        <text class="tips-title">今日健康建议</text>
-      </view>
-      <view class="tips-content">
-        <text v-for="(tip, index) in healthTips" :key="index" class="tip-item">{{ tip }}</text>
-      </view>
-    </view>
-
-    <!-- 健康打卡区域 -->
-    <view class="checkin-section">
-      <view class="checkin-header">
-        <text class="checkin-title">健康打卡</text>
-        <text class="checkin-subtitle">记录每日健康行为</text>
-      </view>
-      <view class="checkin-list">
-        <view 
-          class="checkin-item" 
-          :class="{ checked: checkinItems[index].checked }" 
-          v-for="(item, index) in checkinItems" 
-          :key="index"
-          @click="handleCheckin(index)"
-        >
-          <text class="item-text">{{ item.text }}</text>
-          <text class="check-icon" v-if="item.checked">✔️</text>
+    <view class="page-panel solid-card">
+      <view class="metric-grid">
+        <view class="metric-item">
+          <text class="metric-label">今日步数</text>
+          <text class="metric-value">{{ stepCount }}</text>
+          <text class="metric-note">目标 10000 步</text>
+        </view>
+        <view class="metric-item">
+          <text class="metric-label">睡眠时长</text>
+          <text class="metric-value">{{ sleepDuration }}h</text>
+          <text class="metric-note">建议 7-9 小时</text>
+        </view>
+        <view class="metric-item">
+          <text class="metric-label">热量消耗</text>
+          <text class="metric-value">{{ calorieBurned }}</text>
+          <text class="metric-note">昨天 {{ yesterdayCalorie }}</text>
         </view>
       </view>
     </view>
 
-    <!-- 健康报告按钮 -->
-    <button class="report-btn" @click="goHealthReport">查看健康报告</button>
+    <view class="page-panel solid-card">
+      <view class="section-title-row">
+        <view>
+          <text class="section-eyebrow">Tips</text>
+          <view class="section-title">今日建议</view>
+        </view>
+      </view>
+      <view class="tips-list">
+        <view class="tip-card" v-for="(tip, index) in healthTips" :key="index">{{ tip }}</view>
+      </view>
+    </view>
+
+    <view class="page-panel solid-card">
+      <view class="section-title-row">
+        <view>
+          <text class="section-eyebrow">Check In</text>
+          <view class="section-title">健康打卡</view>
+        </view>
+      </view>
+      <view class="check-grid">
+        <view
+          class="check-item"
+          :class="{ checked: item.checked }"
+          v-for="(item, index) in checkinItems"
+          :key="item.text"
+          @click="handleCheckin(index)"
+        >
+          <text class="check-text">{{ item.text }}</text>
+          <text class="check-mark">{{ item.checked ? '已完成' : '待完成' }}</text>
+        </view>
+      </view>
+      <button class="secondary-btn empty-btn" @click="goHealthReport">查看健康报告</button>
+    </view>
   </view>
 </template>
 
@@ -63,180 +66,146 @@
 export default {
   data() {
     return {
-      // 健康数据（可从接口获取或模拟）
       stepCount: 8500,
       sleepDuration: 6.5,
       calorieBurned: 1800,
       yesterdayCalorie: 1600,
-      // 健康建议
       healthTips: [
-        "晨起喝一杯温水，促进新陈代谢",
-        "久坐1小时后起身活动5分钟",
-        "晚餐避免高油高盐，以清淡为主"
+        '晨起先补充一杯温水，帮助身体更平稳地进入白天状态。',
+        '连续久坐超过一小时，建议起身活动 5 到 10 分钟。',
+        '晚餐尽量减少高油高盐，给睡眠和消化都留出余量。'
       ],
-      // 打卡项
       checkinItems: [
-        { text: "喝水达标", checked: true },
-        { text: "运动30分钟", checked: false },
-        { text: "吃早餐", checked: true },
-        { text: "早睡（23点前）", checked: false }
+        { text: '饮水达标', checked: true },
+        { text: '运动 30 分钟', checked: false },
+        { text: '规律早餐', checked: true },
+        { text: '23 点前休息', checked: false }
       ]
-    };
+    }
   },
   methods: {
-    // 处理打卡
     handleCheckin(index) {
-      this.checkinItems[index].checked = !this.checkinItems[index].checked;
-      // 可在此处调用接口，记录打卡状态到服务器
+      this.checkinItems[index].checked = !this.checkinItems[index].checked
       uni.showToast({
-        title: this.checkinItems[index].checked ? "打卡成功" : "取消打卡",
-        icon: "none"
-      });
+        title: this.checkinItems[index].checked ? '打卡成功' : '已取消打卡',
+        icon: 'none'
+      })
     },
-    // 跳转健康报告页面（假设已有对应的报告页面）
     goHealthReport() {
-      uni.navigateTo({
-        url: "/pages/mine/health-report/health-report",
-        animationType: "slide-in-right",
-        animationDuration: 300
-      });
+      uni.showToast({
+        title: '健康报告页待补充',
+        icon: 'none'
+      })
     }
   }
-};
+}
 </script>
 
 <style scoped>
-.health-container {
-  min-height: 100vh;
-  background-color: #f5f7fa;
+.sub-page {
+  padding-bottom: 120rpx;
 }
 
-.nav-bar {
-  height: 120rpx;
-  background-color: #36D1DC;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-.nav-title {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #fff;
+.sub-hero {
+  padding: 28rpx 24rpx;
+  border-radius: 30rpx;
+  margin-bottom: var(--page-gap);
 }
 
-.health-data-card {
-  background-color: #fff;
-  margin: 30rpx;
-  border-radius: 20rpx;
-  padding: 30rpx;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-around;
-  box-shadow: 0 4rpx 15rpx rgba(0, 0, 0, 0.05);
-}
-.data-item {
-  width: 30%;
-  text-align: center;
-  margin-bottom: 30rpx;
-}
-.data-title {
-  font-size: 28rpx;
-  color: #999;
+.sub-title {
   display: block;
-  margin-bottom: 10rpx;
+  margin-top: 20rpx;
+  font-size: 38rpx;
+  font-weight: 650;
+  color: var(--text-primary);
 }
-.data-value {
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #333;
+
+.sub-desc {
   display: block;
-  margin-bottom: 5rpx;
-}
-.data-tip {
+  margin-top: 16rpx;
   font-size: 24rpx;
-  color: #666;
+  line-height: 1.7;
+  color: var(--text-secondary);
 }
 
-.health-tips {
-  background-color: #fff;
-  margin: 0 30rpx 30rpx;
-  border-radius: 20rpx;
-  padding: 30rpx;
-  box-shadow: 0 4rpx 15rpx rgba(0, 0, 0, 0.05);
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14rpx;
 }
-.tips-header {
-  margin-bottom: 20rpx;
+
+.metric-item {
+  padding: 20rpx 16rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(180deg, #ffffff, #f9fcfb);
+  border: 1px solid var(--brand-line);
 }
-.tips-title {
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #333;
+
+.metric-label,
+.metric-note {
+  display: block;
+  font-size: 22rpx;
+  color: var(--text-tertiary);
 }
-.tips-content {
+
+.metric-value {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 30rpx;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.metric-note {
+  margin-top: 10rpx;
+}
+
+.tips-list,
+.check-grid {
   display: flex;
   flex-direction: column;
-  gap: 15rpx;
-}
-.tip-item {
-  font-size: 28rpx;
-  color: #666;
-  line-height: 1.5;
+  gap: 16rpx;
 }
 
-.checkin-section {
-  background-color: #fff;
-  margin: 0 30rpx 30rpx;
-  border-radius: 20rpx;
-  padding: 30rpx;
-  box-shadow: 0 4rpx 15rpx rgba(0, 0, 0, 0.05);
+.metric-item:last-child {
+  grid-column: span 2;
 }
-.checkin-header {
-  margin-bottom: 20rpx;
-}
-.checkin-title {
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #333;
-  display: block;
-  margin-bottom: 5rpx;
-}
-.checkin-subtitle {
-  font-size: 24rpx;
-  color: #999;
-}
-.checkin-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20rpx;
-}
-.checkin-item {
-  flex: 1;
-  background-color: #f5f7fa;
-  border-radius: 10rpx;
+
+.tip-card,
+.check-item {
   padding: 20rpx;
-  text-align: center;
-  font-size: 28rpx;
-  color: #333;
-  border: 1px solid transparent;
-}
-.checkin-item.checked {
-  background-color: #36D1DC;
-  color: #fff;
-}
-.check-icon {
-  margin-left: 10rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(180deg, #ffffff, #f9fcfb);
+  border: 1px solid var(--brand-line);
+  font-size: 25rpx;
+  line-height: 1.7;
+  color: var(--text-secondary);
 }
 
-.report-btn {
-  width: 80%;
-  background-color: #36D1DC;
-  color: #fff;
-  border-radius: 50rpx;
-  height: 88rpx;
-  line-height: 88rpx;
-  font-size: 30rpx;
-  border: none;
-  margin: 0 auto 60rpx;
+.check-item.checked {
+  background: linear-gradient(135deg, #0f766e, #1e6e77);
+}
+
+.check-text {
   display: block;
+  font-size: 28rpx;
+  color: inherit;
+}
+
+.check-item.checked .check-text,
+.check-item.checked .check-mark {
+  color: #ffffff;
+}
+
+.check-mark {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: var(--text-tertiary);
+}
+
+.empty-btn {
+  width: 100%;
+  margin-top: 24rpx;
 }
 </style>

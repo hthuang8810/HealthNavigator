@@ -1,39 +1,33 @@
 <template>
-  <view class="hospital-container">
-    <!-- 导航栏标题（带返回按钮） -->
-    <view class="navbar">
-      <view class="back-button" @click="goBack">
-        <text class="back-icon">←</text>
+  <view class="app-shell top-safe secondary-page">
+    <view class="secondary-hero glass-card">
+      <view class="secondary-top">
+        <text class="secondary-back" @click="goBack">返回</text>
+        <text class="capsule">Nearby Care</text>
       </view>
-      <text class="nav-title">附近医院</text>
+      <text class="secondary-title">附近医院</text>
+      <text class="secondary-desc">先用更安静的方式展示医疗机构列表，再决定后续是否接地图与定位能力。</text>
     </view>
-    
-    <!-- 医院列表 -->
-    <view class="hospital-list">
-      <view class="hospital-item" v-for="(hospital, index) in hospitalList" :key="index">
-        <!-- 医院头像 -->
-        <image :src="hospital.avatar" mode="widthFix" class="hospital-avatar"></image>
-        
-        <!-- 医院信息 -->
-        <view class="hospital-info">
-          <text class="hospital-name">{{ hospital.name }}</text>
-          <text class="hospital-distance">{{ hospital.distance }}</text>
+
+    <view class="page-panel solid-card">
+      <view class="hospital-list">
+        <view class="hospital-card" v-for="hospital in hospitalList" :key="hospital.id">
+          <image :src="hospital.avatar" mode="aspectFill" class="hospital-avatar"></image>
+          <view class="hospital-main">
+            <text class="hospital-name">{{ hospital.name }}</text>
+            <text class="hospital-distance">{{ hospital.distance }}</text>
+          </view>
         </view>
       </view>
-    </view>
-    
-    <!-- 加载提示/无更多提示 -->
-    <view class="loading-footer" v-if="loading">
-      <view class="loading-dots">
-        <view class="dot"></view>
-        <view class="dot"></view>
-        <view class="dot"></view>
+
+      <view class="secondary-footer" v-if="loading">
+        <text class="secondary-footer-text">正在加载更多医院...</text>
       </view>
-      <text class="loading-text">加载中...</text>
-    </view>
-    
-    <view class="no-more" v-if="!hasMore && !loading">
-      <text>附近无更多医院了</text>
+
+      <button class="secondary-btn footer-btn" v-if="hasMore && !loading" @click="loadHospitalData">加载更多</button>
+      <view class="secondary-footer" v-if="!hasMore && !loading">
+        <text class="secondary-footer-text">附近医院已全部展示完毕</text>
+      </view>
     </view>
   </view>
 </template>
@@ -42,249 +36,152 @@
 export default {
   data() {
     return {
-      // 医院列表数据
       hospitalList: [],
-      // 当前页码
       page: 1,
-      // 每页加载数量
       pageSize: 10,
-      // 是否还有更多数据
       hasMore: true,
-      // 是否正在加载
       loading: false
     }
   },
   onLoad() {
-    // 初始加载第一页数据
-    this.loadHospitalData();
-    
-    // 监听页面滚动，实现无限滚动
-    this.bindScrollListener();
+    this.loadHospitalData()
   },
   methods: {
-    // 返回首页
     goBack() {
       uni.navigateBack({
-        delta: 1  // 返回上一级页面，即首页
+        delta: 1
       })
     },
-    
-    // 绑定滚动监听
-    bindScrollListener() {
-      const that = this;
-      uni.pageScrollTo({
-        scrollTop: 0,
-        duration: 0
-      });
-      
-      // 监听页面滚动事件
-      uni.onWindowScroll(function(res) {
-        // 获取页面可滚动高度、当前滚动位置和窗口高度
-        const { scrollTop, windowHeight, scrollHeight } = res;
-        
-        // 当滚动到距离底部200rpx以内，且不在加载中，且还有更多数据时，加载下一页
-        if (scrollHeight - scrollTop - windowHeight < 200 && !that.loading && that.hasMore) {
-          that.loadHospitalData();
-        }
-      });
-    },
-    
-    // 加载医院数据
     async loadHospitalData() {
-      if (!this.hasMore || this.loading) return;
-      
-      this.loading = true;
-      
+      if (!this.hasMore || this.loading) return
+      this.loading = true
+
       try {
-        // 模拟网络请求延迟
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        
-        // 模拟医院数据（实际项目中应从接口获取）
-        const newHospitals = this.generateMockData();
-        
-        // 将新数据添加到列表
-        this.hospitalList = [...this.hospitalList, ...newHospitals];
-        
-        // 控制最多加载3页数据（模拟数据有限）
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        this.hospitalList = this.hospitalList.concat(this.generateMockData())
+
         if (this.page >= 3) {
-          this.hasMore = false;
+          this.hasMore = false
         }
-        
-        this.page++;
+        this.page += 1
       } catch (error) {
-        console.error('加载医院数据失败:', error);
+        console.error('加载医院数据失败:', error)
         uni.showToast({
           title: '加载失败，请重试',
           icon: 'none'
-        });
+        })
       } finally {
-        this.loading = false;
+        this.loading = false
       }
     },
-    
-    // 生成模拟医院数据
     generateMockData() {
-      const departments = ['综合医院', '专科医院', '中医医院', '妇幼保健院', '社区医院'];
-      const mockData = [];
-      
-      for (let i = 0; i < this.pageSize; i++) {
-        // 随机生成距离（1-10公里）
-        const distance = (Math.random() * 9 + 1).toFixed(1);
-        // 随机选择医院类型
-        const deptIndex = Math.floor(Math.random() * departments.length);
-        
+      const departments = ['综合医院', '专科医院', '中医医院', '妇幼保健院', '社区医院']
+      const mockData = []
+
+      for (let i = 0; i < this.pageSize; i += 1) {
+        const distance = (Math.random() * 9 + 1).toFixed(1)
+        const deptIndex = Math.floor(Math.random() * departments.length)
         mockData.push({
           id: (this.page - 1) * this.pageSize + i + 1,
           name: `市第${(this.page - 1) * this.pageSize + i + 1}${departments[deptIndex]}`,
-          avatar: `/static/hospital/${(i % 5) + 1}.jpg`, // 假设有5张不同的医院图片
-          distance: `${distance}公里`
-        });
+          avatar: `/static/hospital/${(i % 10) + 1}.jpg`,
+          distance: `${distance} 公里`
+        })
       }
-      
-      return mockData;
+
+      return mockData
     }
-  },
-  onUnload() {
-    // 页面卸载时移除滚动监听
-    uni.offWindowScroll();
   }
 }
 </script>
 
 <style scoped>
-.hospital-container {
-  min-height: 100vh;
-  background-color: #f5f7fa;
-  padding-top: 100rpx; /* 预留导航栏高度 */
+.secondary-page {
+  padding-bottom: 120rpx;
 }
 
-/* 导航栏样式（带返回按钮） */
-.navbar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 100rpx;
-  background-color: #36D1DC;
+.secondary-hero {
+  padding: 28rpx 24rpx;
+  border-radius: 30rpx;
+  margin-bottom: var(--page-gap);
+}
+
+.secondary-top {
   display: flex;
   align-items: center;
-  justify-content: center;
-  z-index: 999;
-  padding: 0 30rpx;
+  justify-content: space-between;
 }
 
-.back-button {
-  position: absolute;
-  left: 30rpx;
-  width: 60rpx;
-  height: 60rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.secondary-back {
+  font-size: 24rpx;
+  color: var(--text-secondary);
 }
 
-.back-icon {
-  font-size: 36rpx;
-  color: #fff;
-  font-weight: bold;
+.secondary-title {
+  display: block;
+  margin-top: 24rpx;
+  font-size: 38rpx;
+  font-weight: 650;
+  color: var(--text-primary);
 }
 
-.nav-title {
-  font-size: 36rpx;
-  color: #fff;
-  font-weight: bold;
+.secondary-desc {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  line-height: 1.7;
+  color: var(--text-secondary);
 }
 
-/* 医院列表样式 */
 .hospital-list {
-  padding: 20rpx 30rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
 }
 
-.hospital-item {
+.hospital-card {
   display: flex;
   align-items: center;
-  background-color: #fff;
-  border-radius: 20rpx;
-  padding: 25rpx;
-  margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.05);
+  gap: 20rpx;
+  padding: 16rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(180deg, #ffffff, #f9fcfb);
+  border: 1px solid var(--brand-line);
 }
 
 .hospital-avatar {
-  width: 140rpx;
-  height: 140rpx;
-  border-radius: 10rpx;
-  margin-right: 30rpx;
-}
-
-.hospital-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  width: 110rpx;
+  min-width: 110rpx;
+  height: 110rpx;
+  border-radius: 20rpx;
 }
 
 .hospital-name {
-  font-size: 34rpx;
-  color: #333;
-  font-weight: bold;
-  margin-bottom: 10rpx;
+  display: block;
+  font-size: 30rpx;
+  line-height: 1.5;
+  color: var(--text-primary);
 }
 
 .hospital-distance {
-  font-size: 28rpx;
-  color: #666;
+  display: block;
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: var(--text-tertiary);
 }
 
-/* 加载提示样式 */
-.loading-footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 40rpx 0;
-}
-
-.loading-dots {
-  display: flex;
-  margin-bottom: 15rpx;
-}
-
-.dot {
-  width: 15rpx;
-  height: 15rpx;
-  border-radius: 50%;
-  background-color: #36D1DC;
-  margin: 0 8rpx;
-  animation: loading 1.4s infinite ease-in-out both;
-}
-
-.dot:nth-child(1) {
-  animation-delay: -0.32s;
-}
-
-.dot:nth-child(2) {
-  animation-delay: -0.16s;
-}
-
-@keyframes loading {
-  0%, 80%, 100% {
-    transform: scale(0);
-  }
-  40% {
-    transform: scale(1);
-  }
-}
-
-.loading-text {
-  font-size: 28rpx;
-  color: #999;
-}
-
-/* 无更多数据样式 */
-.no-more {
+.secondary-footer {
+  padding-top: 24rpx;
   text-align: center;
-  padding: 40rpx 0;
-  font-size: 28rpx;
-  color: #999;
+}
+
+.secondary-footer-text {
+  font-size: 24rpx;
+  color: var(--text-tertiary);
+}
+
+.footer-btn {
+  width: 100%;
+  margin-top: 24rpx;
 }
 </style>

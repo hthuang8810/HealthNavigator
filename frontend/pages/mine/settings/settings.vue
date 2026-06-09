@@ -1,55 +1,60 @@
 <template>
-  <view class="settings-container">
-    <!-- 顶部标题栏 -->
-    <view class="nav-bar">
-      <text class="nav-title">设置</text>
+  <view class="app-shell top-safe sub-page">
+    <view class="sub-hero glass-card">
+      <text class="capsule">Preferences</text>
+      <text class="sub-title">设置</text>
+      <text class="sub-desc">把设置页做得更像一组清晰的偏好卡片，同时去掉会跳到空页面的入口。</text>
     </view>
 
-    <!-- 设置列表 -->
-    <view class="settings-list">
-      <!-- 账号与安全 -->
-      <view class="setting-item" @click="goAccountSecurity">
-        <text class="item-icon">🔒</text>
-        <text class="item-text">账号与安全</text>
-        <text class="arrow">→</text>
-      </view>
+    <view class="page-panel solid-card">
+      <view class="settings-list">
+        <view class="settings-item" @click="goAccountSecurity">
+          <view>
+            <text class="settings-title">账号与安全</text>
+            <text class="settings-desc">查看当前登录状态与安全能力规划</text>
+          </view>
+          <text class="settings-arrow">进入</text>
+        </view>
 
-      <!-- 消息通知 -->
-      <view class="setting-item" @click="toggleNotification">
-        <text class="item-icon">🔔</text>
-        <text class="item-text">消息通知</text>
-        <switch 
-          class="switch" 
-          :checked="notificationEnabled" 
-          @change="onNotificationChange"
-        ></switch>
-      </view>
+        <view class="settings-item">
+          <view>
+            <text class="settings-title">消息通知</text>
+            <text class="settings-desc">是否接收系统通知提醒</text>
+          </view>
+          <switch class="switch" :checked="notificationEnabled" @change="onNotificationChange"></switch>
+        </view>
 
-      <!-- 清除缓存 -->
-      <view class="setting-item" @click="clearCache">
-        <text class="item-icon">🧹</text>
-        <text class="item-text">清除缓存</text>
-        <text class="cache-size" v-if="cacheSize">（{{ cacheSize }}）</text>
-      </view>
+        <view class="settings-item" @click="clearCache">
+          <view>
+            <text class="settings-title">清除缓存</text>
+            <text class="settings-desc">当前缓存大小 {{ cacheSize }}</text>
+          </view>
+          <text class="settings-arrow">清理</text>
+        </view>
 
-      <!-- 字体大小 -->
-      <view class="setting-item" @click="goFontSetting">
-        <text class="item-icon">📝</text>
-        <text class="item-text">字体大小</text>
-        <text class="arrow">→</text>
-      </view>
+        <view class="settings-item" @click="goFontSetting">
+          <view>
+            <text class="settings-title">字体大小</text>
+            <text class="settings-desc">后续可接阅读偏好设置</text>
+          </view>
+          <text class="settings-arrow">查看</text>
+        </view>
 
-      <!-- 关于我们 -->
-      <view class="setting-item" @click="goAboutUs">
-        <text class="item-icon">ℹ️</text>
-        <text class="item-text">关于我们</text>
-        <text class="arrow">→</text>
-      </view>
+        <view class="settings-item" @click="goAboutUs">
+          <view>
+            <text class="settings-title">关于我们</text>
+            <text class="settings-desc">了解产品定位与版本说明</text>
+          </view>
+          <text class="settings-arrow">查看</text>
+        </view>
 
-      <!-- 退出登录（与mine页面逻辑复用） -->
-      <view class="setting-item" @click="handleLogout">
-        <text class="item-icon">🚪</text>
-        <text class="item-text">退出登录</text>
+        <view class="settings-item danger" @click="handleLogout" v-if="isLogin">
+          <view>
+            <text class="settings-title">退出登录</text>
+            <text class="settings-desc">清除本地登录状态并返回登录页</text>
+          </view>
+          <text class="settings-arrow">退出</text>
+        </view>
       </view>
     </view>
   </view>
@@ -59,54 +64,36 @@
 export default {
   data() {
     return {
-      // 消息通知开关状态（可从本地存储读取）
       notificationEnabled: true,
-      // 缓存大小（示例，实际需计算）
-      cacheSize: '0.0MB',
-      // 是否登录（复用mine页面逻辑）
+      cacheSize: '0.2MB',
       isLogin: false
     }
   },
   onShow() {
-    // 初始化登录状态
     this.checkLoginStatus()
-    // 初始化缓存大小
     this.calculateCacheSize()
-    // 初始化消息通知状态
     this.initNotificationSetting()
   },
   methods: {
-    // 检查登录状态（复用mine页面逻辑）
     checkLoginStatus() {
       const token = uni.getStorageSync('token')
       this.isLogin = !!token
     },
-
-    // 初始化消息通知设置（从本地存储读取）
     initNotificationSetting() {
       const setting = uni.getStorageSync('notificationSetting')
       this.notificationEnabled = setting?.enabled !== false
     },
-
-    // 计算缓存大小（示例逻辑，实际需遍历缓存文件）
     calculateCacheSize() {
-      // 模拟缓存大小，实际可通过uni.getStorageInfoSync()或uni.getSavedFileList()计算
-      this.cacheSize = '0.2MB' 
+      this.cacheSize = '0.2MB'
     },
-
-    // 账号与安全
     goAccountSecurity() {
-      uni.navigateTo({
-        url: '/pages/mine/settings/account-security/account-security',
-        animationType: 'slide-in-right',
-        animationDuration: 300
+      uni.showToast({
+        title: '账号安全页待补充',
+        icon: 'none'
       })
     },
-
-    // 消息通知开关切换
     onNotificationChange(e) {
       this.notificationEnabled = e.detail.value
-      // 保存到本地存储
       uni.setStorageSync('notificationSetting', {
         enabled: this.notificationEnabled
       })
@@ -115,16 +102,24 @@ export default {
         icon: 'none'
       })
     },
-
-    // 清除缓存
     clearCache() {
       uni.showModal({
         title: '提示',
         content: '确定要清除缓存吗？',
         success: (res) => {
           if (res.confirm) {
-            // 清除本地缓存（示例：清除所有存储）
+            const token = uni.getStorageSync('token')
+            const userInfo = uni.getStorageSync('userInfo')
             uni.clearStorageSync()
+            if (token) {
+              uni.setStorageSync('token', token)
+            }
+            if (userInfo) {
+              uni.setStorageSync('userInfo', userInfo)
+            }
+            uni.setStorageSync('notificationSetting', {
+              enabled: this.notificationEnabled
+            })
             this.cacheSize = '0.0MB'
             uni.showToast({
               title: '缓存已清除',
@@ -134,26 +129,19 @@ export default {
         }
       })
     },
-
-    // 字体大小设置
     goFontSetting() {
-      uni.navigateTo({
-        url: '/pages/mine/settings/font-setting/font-setting',
-        animationType: 'slide-in-right',
-        animationDuration: 300
+      uni.showToast({
+        title: '字体设置页待补充',
+        icon: 'none'
       })
     },
-
-    // 关于我们
     goAboutUs() {
-      uni.navigateTo({
-        url: '/pages/mine/settings/about-us/about-us',
-        animationType: 'slide-in-right',
-        animationDuration: 300
+      uni.showModal({
+        title: '关于智慧健康助手',
+        content: '这是一个基于 RAG 的医疗健康咨询 AI 助手，当前版本重点优化了前端体验与页面结构。',
+        showCancel: false
       })
     },
-
-    // 退出登录（复用mine页面逻辑）
     handleLogout() {
       if (!this.isLogin) return
       uni.showModal({
@@ -163,19 +151,18 @@ export default {
           if (res.confirm) {
             uni.removeStorageSync('userInfo')
             uni.removeStorageSync('token')
-            this.checkLoginStatus() // 更新登录状态
+            this.checkLoginStatus()
             uni.showToast({
               title: '已退出登录',
               icon: 'none'
             })
-            // 跳转登录页
             setTimeout(() => {
               uni.navigateTo({
                 url: '/pages/login/login',
                 animationType: 'slide-in-right',
                 animationDuration: 300
               })
-            }, 1000)
+            }, 600)
           }
         }
       })
@@ -185,66 +172,74 @@ export default {
 </script>
 
 <style scoped>
-.settings-container {
-  min-height: 100vh;
-  background-color: #f5f7fa;
+.sub-page {
+  padding-bottom: 120rpx;
 }
 
-/* 标题栏 */
-.nav-bar {
-  height: 120rpx;
-  background-color: #36D1DC;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-.nav-title {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #fff;
+.sub-hero {
+  padding: 28rpx 24rpx;
+  border-radius: 30rpx;
+  margin-bottom: var(--page-gap);
 }
 
-/* 设置列表 */
-.settings-list {
+.sub-title {
+  display: block;
   margin-top: 20rpx;
-  background-color: #fff;
+  font-size: 38rpx;
+  font-weight: 650;
+  color: var(--text-primary);
 }
 
-/* 列表项 */
-.setting-item {
+.sub-desc {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.settings-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 30rpx;
-  border-bottom: 1px solid #f1f1f1;
-}
-.item-icon {
-  font-size: 36rpx;
-  color: #36D1DC;
-  margin-right: 20rpx;
-  width: 40rpx;
-  text-align: center;
-}
-.item-text {
-  flex: 1;
-  font-size: 32rpx;
-  color: #333;
+  gap: 20rpx;
+  padding: 20rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(180deg, #ffffff, #f9fcfb);
+  border: 1px solid var(--brand-line);
 }
 
-/* 开关 */
+.settings-item.danger .settings-title,
+.settings-item.danger .settings-arrow {
+  color: #b05325;
+}
+
+.settings-title {
+  display: block;
+  font-size: 28rpx;
+  color: var(--text-primary);
+}
+
+.settings-desc {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.settings-arrow {
+  font-size: 24rpx;
+  color: var(--brand-primary);
+}
+
 .switch {
   transform: scale(0.8);
-}
-
-/* 缓存大小 */
-.cache-size {
-  font-size: 26rpx;
-  color: #999;
-}
-
-/* 箭头 */
-.arrow {
-  font-size: 30rpx;
-  color: #ccc;
 }
 </style>

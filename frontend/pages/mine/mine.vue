@@ -1,64 +1,93 @@
 <template>
-  <view class="mine-container">
-    <!-- 用户信息 -->
-    <view class="user-info">
-      <view class="avatar-container" @click="chooseAvatar">
-        <image 
-          :src="userInfo.avatar || '/static/my/touxiang.webp'" 
-          mode="widthFix" 
-          class="avatar"
-          @error="onImageError"
-        ></image>
-        <!-- 编辑图标，仅登录状态显示 -->
-        <view class="edit-avatar-icon" v-if="isLogin">
-          <text>✏️</text>
+  <view class="app-shell top-safe mine-page">
+    <view class="profile-card glass-card">
+      <view class="profile-top">
+        <view class="avatar-wrap" @click="chooseAvatar">
+          <image
+            :src="userInfo.avatar || '/static/my/touxiang.webp'"
+            mode="aspectFill"
+            class="profile-avatar"
+            @error="onImageError"
+          ></image>
+          <view class="avatar-edit" v-if="isLogin">编辑</view>
+        </view>
+
+        <view class="profile-copy">
+          <text class="profile-eyebrow">Personal Health Hub</text>
+          <text class="profile-name">{{ userInfo.username || '欢迎来到智慧健康助手' }}</text>
+          <text class="profile-id">{{ userInfo.phone ? `账号 ${userInfo.phone}` : '登录后即可同步咨询、求职与健康记录' }}</text>
         </view>
       </view>
-      <view class="user-details">
-        <text class="username">{{ userInfo.username || '未登录' }}</text>
-        <text class="user-id" v-if="userInfo.phone">账号：{{ userInfo.phone }}</text>
-      </view>
-      <button 
-        class="login-btn" 
-        @click="handleLoginOrEdit"
-        v-if="!isLogin"
-      >
-        登录/注册
-      </button>
-    </view>
-    
-    <!-- 功能列表 -->
-    <view class="function-list">
-      <view class="function-item" @click="goMyConsult">
-        <text class="icon">💬</text>
-        <text class="text">我的问诊</text>
-        <text class="arrow">→</text>
-      </view>
-      <view class="function-item" @click="goMyJobs">
-        <text class="icon">💼</text>
-        <text class="text">我的求职</text>
-        <text class="arrow">→</text>
-      </view>
-      <view class="function-item" @click="goHealthRecord">
-        <text class="icon">📊</text>
-        <text class="text">健康档案</text>
-        <text class="arrow">→</text>
-      </view>
-      <view class="function-item" @click="goSettings">
-        <text class="icon">⚙️</text>
-        <text class="text">设置</text>
-        <text class="arrow">→</text>
+
+      <view class="profile-actions">
+        <button class="primary-btn action-btn" v-if="!isLogin" @click="handleLoginOrEdit">登录 / 注册</button>
+        <button class="secondary-btn action-btn" v-else @click="handleLoginOrEdit">编辑资料</button>
+        <button class="secondary-btn action-btn" v-if="isLogin" @click="handleLogout">退出登录</button>
       </view>
     </view>
-    
-    <!-- 退出登录按钮 -->
-    <button 
-      class="logout-btn" 
-      @click="handleLogout"
-      v-if="isLogin"
-    >
-      退出登录
-    </button>
+
+    <view class="page-panel solid-card summary-card">
+      <view class="section-title-row">
+        <view>
+          <text class="section-eyebrow">Overview</text>
+          <view class="section-title">我的总览</view>
+        </view>
+      </view>
+      <view class="summary-grid">
+        <view class="summary-item">
+          <text class="summary-value">AI</text>
+          <text class="summary-label">持续问诊入口</text>
+        </view>
+        <view class="summary-item">
+          <text class="summary-value">Jobs</text>
+          <text class="summary-label">医疗岗位管理</text>
+        </view>
+        <view class="summary-item">
+          <text class="summary-value">Care</text>
+          <text class="summary-label">健康记录整理</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="page-panel solid-card menu-card">
+      <view class="section-title-row">
+        <view>
+          <text class="section-eyebrow">Workspace</text>
+          <view class="section-title">功能中心</view>
+        </view>
+      </view>
+
+      <view class="menu-list">
+        <view class="menu-item" @click="goMyConsult">
+          <view>
+            <text class="menu-title">我的问诊</text>
+            <text class="menu-desc">查看历史咨询与状态记录</text>
+          </view>
+          <text class="menu-arrow">进入</text>
+        </view>
+        <view class="menu-item" @click="goMyJobs">
+          <view>
+            <text class="menu-title">我的求职</text>
+            <text class="menu-desc">管理投递和面试进展</text>
+          </view>
+          <text class="menu-arrow">进入</text>
+        </view>
+        <view class="menu-item" @click="goHealthRecord">
+          <view>
+            <text class="menu-title">健康档案</text>
+            <text class="menu-desc">整理个人健康数据与打卡记录</text>
+          </view>
+          <text class="menu-arrow">进入</text>
+        </view>
+        <view class="menu-item" @click="goSettings">
+          <view>
+            <text class="menu-title">设置</text>
+            <text class="menu-desc">通知、缓存和账户偏好</text>
+          </view>
+          <text class="menu-arrow">进入</text>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -71,24 +100,19 @@ export default {
     }
   },
   onShow() {
-    // 获取用户信息
     this.getUserInfo()
   },
   methods: {
     getUserInfo() {
       const userInfo = uni.getStorageSync('userInfo')
       const token = uni.getStorageSync('token')
-      
       this.userInfo = userInfo || {}
       this.isLogin = !!token
-      
-      // 验证token有效性并更新用户信息
+
       if (this.isLogin) {
         this.checkTokenAndUpdateUserInfo()
       }
     },
-    
-    // 验证token并更新用户信息
     checkTokenAndUpdateUserInfo() {
       const token = uni.getStorageSync('token')
       uni.request({
@@ -97,11 +121,9 @@ export default {
         data: { token },
         success: (res) => {
           if (res.data.code === 0) {
-            // 更新本地存储的用户信息
             this.userInfo = res.data.data.userInfo
             uni.setStorageSync('userInfo', this.userInfo)
           } else {
-            // token无效，清除登录状态
             uni.removeStorageSync('userInfo')
             uni.removeStorageSync('token')
             this.getUserInfo()
@@ -109,16 +131,13 @@ export default {
         }
       })
     },
-    
     handleLoginOrEdit() {
       if (this.isLogin) {
-        // 已登录，跳转到编辑资料
         uni.showToast({
           title: '编辑资料功能开发中',
           icon: 'none'
         })
       } else {
-        // 未登录，跳转到登录页
         uni.navigateTo({
           url: '/pages/login/login',
           animationType: 'slide-in-right',
@@ -126,84 +145,67 @@ export default {
         })
       }
     },
-    
     handleLogout() {
       uni.showModal({
         title: '提示',
         content: '确定要退出登录吗？',
         success: (res) => {
           if (res.confirm) {
-            uni.showLoading({ title: '处理中...' })
-            // 清除本地存储
             uni.removeStorageSync('userInfo')
             uni.removeStorageSync('token')
-            
-            // 更新状态
             this.getUserInfo()
-            
-            uni.hideLoading()
+
             uni.showToast({
               title: '已退出登录',
               icon: 'none'
             })
-            
-            // 延迟跳转，确保提示框能显示
+
             setTimeout(() => {
-              // 跳转到登录页
               uni.navigateTo({
                 url: '/pages/login/login',
                 animationType: 'slide-in-right',
                 animationDuration: 300
               })
-            }, 1000)
+            }, 600)
           }
         }
       })
     },
-    
-    // 图片加载失败处理
     onImageError() {
       this.userInfo.avatar = '/static/my/touxiang.webp'
     },
-    
-    // 选择并上传头像
     chooseAvatar() {
       if (!this.isLogin) {
         this.goLogin()
         return
       }
-      
-      // 选择图片
+
       uni.chooseImage({
-        count: 1, // 只选一张图片
-        sizeType: ['original', 'compressed'], // 可以指定原图还是压缩图
-        sourceType: ['album', 'camera'], // 可以指定来源是相册还是相机
+        count: 1,
+        sizeType: ['original', 'compressed'],
+        sourceType: ['album', 'camera'],
         success: (res) => {
-          const tempFilePath = res.tempFilePaths[0]
-          this.uploadAvatar(tempFilePath)
+          this.uploadAvatar(res.tempFilePaths[0])
         }
       })
     },
-    
-    // 上传头像到服务器
     uploadAvatar(tempFilePath) {
       const token = uni.getStorageSync('token')
-      
-      // 构造带token参数的URL
       const url = `http://localhost:8001/api/upload-avatar?token=${encodeURIComponent(token)}`
-      
-      uni.showLoading({ title: '上传中...' })
-      
+
+      uni.showLoading({
+        title: '上传中...'
+      })
+
       uni.uploadFile({
-        url: url, // 带token参数的URL
+        url,
         filePath: tempFilePath,
-        name: 'file', // 与后端File参数名一致
+        name: 'file',
         success: (uploadRes) => {
           uni.hideLoading()
           try {
             const data = JSON.parse(uploadRes.data)
             if (data.code === 0) {
-              // 上传成功，更新头像显示和本地存储
               this.userInfo.avatar = data.data.avatar_url
               uni.setStorageSync('userInfo', this.userInfo)
               uni.showToast({
@@ -216,17 +218,17 @@ export default {
                 icon: 'none'
               })
             }
-          } catch (e) {
-            console.error('解析上传结果失败', e)
+          } catch (error) {
+            console.error('解析上传结果失败', error)
             uni.showToast({
               title: '上传失败',
               icon: 'none'
             })
           }
         },
-        fail: (err) => {
+        fail: (error) => {
           uni.hideLoading()
-          console.error('上传失败', err)
+          console.error('上传失败', error)
           uni.showToast({
             title: '上传失败',
             icon: 'none'
@@ -234,8 +236,6 @@ export default {
         }
       })
     },
-    
-    // 检查登录状态，未登录则跳转登录页，返回true表示已登录
     checkLogin() {
       if (!this.isLogin) {
         this.goLogin()
@@ -243,8 +243,6 @@ export default {
       }
       return true
     },
-    
-    // 跳转我的问诊
     goMyConsult() {
       if (!this.checkLogin()) return
       uni.navigateTo({
@@ -253,8 +251,6 @@ export default {
         animationDuration: 300
       })
     },
-    
-    // 跳转我的求职
     goMyJobs() {
       if (!this.checkLogin()) return
       uni.navigateTo({
@@ -263,8 +259,6 @@ export default {
         animationDuration: 300
       })
     },
-    
-    // 跳转健康档案
     goHealthRecord() {
       if (!this.checkLogin()) return
       uni.navigateTo({
@@ -273,8 +267,6 @@ export default {
         animationDuration: 300
       })
     },
-    
-    // 跳转设置
     goSettings() {
       if (!this.checkLogin()) return
       uni.navigateTo({
@@ -283,11 +275,9 @@ export default {
         animationDuration: 300
       })
     },
-    
-    // 跳转登录页
     goLogin() {
       uni.navigateTo({
-        url: '/pages/mine/login/login',
+        url: '/pages/login/login',
         animationType: 'slide-in-right',
         animationDuration: 300
       })
@@ -297,112 +287,150 @@ export default {
 </script>
 
 <style scoped>
-.mine-container {
-  min-height: 100vh;
-  background-color: #f5f7fa;
+.mine-page {
+  padding-bottom: 160rpx;
 }
 
-.user-info {
-  background-color: #36D1DC;
-  padding: 60rpx 30rpx;
+.profile-card {
+  padding: 30rpx 26rpx;
+  border-radius: 32rpx;
+  margin-bottom: var(--page-gap);
+}
+
+.profile-top {
   display: flex;
+  gap: 24rpx;
   align-items: center;
-  color: white;
 }
 
-.avatar-container {
+.avatar-wrap {
   position: relative;
 }
 
-.avatar {
-  width: 160rpx;
-  height: 160rpx;
-  border-radius: 50%;
-  border: 5rpx solid rgba(255, 255, 255, 0.3);
-  margin-right: 30rpx;
+.profile-avatar {
+  width: 136rpx;
+  height: 136rpx;
+  border-radius: 30rpx;
+  box-shadow: 0 20rpx 36rpx rgba(16, 35, 29, 0.16);
 }
 
-.edit-avatar-icon {
+.avatar-edit {
   position: absolute;
-  bottom: 0;
-  right: 10rpx;
-  width: 40rpx;
-  height: 40rpx;
-  background-color: rgba(0, 0, 0, 0.5);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 24rpx;
+  right: -4rpx;
+  bottom: -4rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 118, 110, 0.92);
+  color: #ffffff;
+  font-size: 20rpx;
 }
 
-.user-details {
+.profile-copy {
   flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
-.username {
-  font-size: 36rpx;
-  font-weight: bold;
+.profile-eyebrow {
+  font-size: 22rpx;
+  letter-spacing: 3rpx;
+  color: var(--brand-primary);
+}
+
+.profile-name {
   display: block;
-  margin-bottom: 10rpx;
-}
-
-.user-id {
-  font-size: 28rpx;
-  opacity: 0.9;
-}
-
-.login-btn {
-  background-color: white;
-  color: #36D1DC;
-  border-radius: 40rpx;
-  padding: 0 30rpx;
-  height: 70rpx;
-  line-height: 70rpx;
-  font-size: 28rpx;
-}
-
-.function-list {
-  margin-top: 30rpx;
-  background-color: white;
-}
-
-.function-item {
-  display: flex;
-  align-items: center;
-  padding: 30rpx;
-  border-bottom: 1px solid #f1f1f1;
-}
-
-.icon {
+  margin-top: 14rpx;
   font-size: 36rpx;
-  color: #36D1DC;
-  margin-right: 30rpx;
-  width: 40rpx;
-  text-align: center;
+  line-height: 1.25;
+  font-weight: 650;
+  color: var(--text-primary);
 }
 
-.text {
-  flex: 1;
-  font-size: 32rpx;
-  color: #333;
+.profile-id {
+  display: block;
+  margin-top: 14rpx;
+  font-size: 23rpx;
+  line-height: 1.7;
+  color: var(--text-secondary);
 }
 
-.arrow {
+.profile-actions {
+  display: flex;
+  gap: 16rpx;
+  flex-wrap: wrap;
+  margin-top: 28rpx;
+}
+
+.action-btn {
+  min-width: 200rpx;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14rpx;
+}
+
+.summary-item {
+  padding: 22rpx 18rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(180deg, #fbfffe, #f4f8f7);
+  border: 1px solid rgba(15, 118, 110, 0.08);
+}
+
+.summary-value {
+  display: block;
   font-size: 30rpx;
-  color: #ccc;
+  font-weight: 650;
+  color: var(--text-primary);
 }
 
-.logout-btn {
-  width: 90%;
-  height: 100rpx;
-  line-height: 100rpx;
-  background-color: #fff;
-  color: #FF5722;
-  border: 1px solid #FF5722;
-  font-size: 34rpx;
-  border-radius: 50rpx;
-  margin: 60rpx auto;
+.summary-label {
   display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.summary-item:last-child {
+  grid-column: span 2;
+}
+
+.menu-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20rpx;
+  padding: 22rpx;
+  border-radius: 22rpx;
+  background: linear-gradient(180deg, #ffffff, #f9fcfb);
+  border: 1px solid var(--brand-line);
+}
+
+.menu-title {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.menu-desc {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.menu-arrow {
+  font-size: 22rpx;
+  color: var(--brand-primary);
 }
 </style>
