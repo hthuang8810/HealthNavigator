@@ -72,7 +72,6 @@ def convert_to_qa_format(input_file, output_file=None):
 
 
 if __name__ == "__main__":
-    # 请替换为你的文件路径
     INPUT_FILE = "LLaMA-Factory-main/data/data1.json"
     OUTPUT_FILE = "LLaMA-Factory-main/data/My_data1.json"
 

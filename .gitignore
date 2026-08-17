@@ -24,6 +24,9 @@ backend/FlagEmbedding/
 # --- Node / JavaScript ---
 node_modules/
 
+# --- Runtime data (user uploads) ---
+uploads/
+
 # --- Environment files ---
 .env
 .env.*
