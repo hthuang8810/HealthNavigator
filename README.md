@@ -112,20 +112,18 @@ CREATE TABLE chatcontent (
 
 ### 3. 后端数据库配置
 
-当前后端配置位于 `backend/main.py`：
+数据库参数不再写死在代码里，统一从环境变量读取。后端启动时会自动加载 `backend/.env`（该文件已被 `.gitignore` 忽略，不进入版本库）：
 
-```python
-DB_CONFIG = {
-    "host": "localhost",
-    "user": "root",
-    "password": "root",
-    "database": "rag_project",
-    "port": 3306,
-    "charset": "utf8mb4",
-}
+```bash
+# backend/.env 示例
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=你的MySQL密码
+DB_NAME=rag_project
+DB_PORT=3306
 ```
 
-如果你的本地 MySQL 账号密码不同，需要先修改这里。
+`main.py` 通过 `os.getenv("DB_...", 默认值)` 读取。若未设置 `DB_PASSWORD` 则默认空值；需要修改时直接编辑 `backend/.env` 即可，无需改动代码。
 
 ## 启动模型服务
 

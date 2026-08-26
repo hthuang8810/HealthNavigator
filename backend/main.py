@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import pymysql
 import requests
 import uvicorn
-from fastapi import FastAPI, File, Query, Request, UploadFile
+from fastapi import FastAPI, File, Header, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,12 +24,33 @@ LOCAL_LLM_PORT = 8000
 FASTAPI_PORT = 8001
 WSL_IP = "localhost"
 
+def _load_env_file(path: str = None) -> None:
+    """读取 backend/.env(已被 gitignore)设置环境变量;已存在的环境变量优先。仅依赖标准库。"""
+    base = os.path.dirname(os.path.abspath(__file__))
+    env_path = path or os.path.join(base, ".env")
+    if not os.path.exists(env_path):
+        return
+    with open(env_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = value
+
+
+_load_env_file()
+
+# 数据库配置从环境变量读取,避免在仓库里写死密码(密码默认清空,实际值在 backend/.env)
 DB_CONFIG = {
-    "host": "localhost",
-    "user": "root",
-    "password": "root",
-    "database": "rag_project",
-    "port": 3306,
+    "host": os.getenv("DB_HOST", "localhost"),
+    "user": os.getenv("DB_USER", "root"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "database": os.getenv("DB_NAME", "rag_project"),
+    "port": int(os.getenv("DB_PORT", "3306")),
     "charset": "utf8mb4",
 }
 
@@ -390,8 +411,20 @@ def login(data: LoginRequest):
         return {"code": 500, "message": "服务器错误"}
 
 
+def extract_token(authorization: str = None) -> str:
+    """从 Authorization 请求头解析 token(支持 'Bearer xxx' 前缀)。"""
+    if not authorization:
+        return ""
+    if authorization.lower().startswith("bearer "):
+        return authorization[7:].strip()
+    return authorization.strip()
+
+
 @app.get("/api/check-token")
-def check_token(token: str = Query(...)):
+def check_token(authorization: str = Header(None, alias="Authorization")):
+    token = extract_token(authorization)
+    if not token:
+        return {"code": 401, "message": "token缺失"}
     try:
         with get_db_cursor() as cursor:
             if not cursor:
@@ -420,7 +453,11 @@ def check_token(token: str = Query(...)):
 
 
 @app.post("/api/upload-avatar")
-async def upload_avatar(request: Request, file: UploadFile = File(...), token: str = Query(...)):
+async def upload_avatar(request: Request, file: UploadFile = File(...), authorization: str = Header(None, alias="Authorization")):
+    token = extract_token(authorization)
+    if not token:
+        return {"code": 401, "message": "token缺失"}
+
     allowed_types = {"image/jpeg", "image/png", "image/gif"}
     if file.content_type not in allowed_types:
         return {"code": 400, "message": "仅支持 JPG、PNG、GIF 格式图片"}

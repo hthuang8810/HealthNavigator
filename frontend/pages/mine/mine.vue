@@ -118,7 +118,7 @@ export default {
       uni.request({
         url: 'http://localhost:8001/api/check-token',
         method: 'GET',
-        data: { token },
+        header: { 'Authorization': 'Bearer ' + token },
         success: (res) => {
           if (res.data.code === 0) {
             this.userInfo = res.data.data.userInfo
@@ -191,7 +191,7 @@ export default {
     },
     uploadAvatar(tempFilePath) {
       const token = uni.getStorageSync('token')
-      const url = `http://localhost:8001/api/upload-avatar?token=${encodeURIComponent(token)}`
+      const url = 'http://localhost:8001/api/upload-avatar'
 
       uni.showLoading({
         title: '上传中...'
@@ -201,6 +201,7 @@ export default {
         url,
         filePath: tempFilePath,
         name: 'file',
+        header: { 'Authorization': 'Bearer ' + token },
         success: (uploadRes) => {
           uni.hideLoading()
           try {
