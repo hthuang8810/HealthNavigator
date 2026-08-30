@@ -60,6 +60,7 @@ AVATAR_UPLOAD_DIR = os.path.join(UPLOADS_DIR, "avatars")
 KNOWLEDGE_PATH = "D:/workspace/CV_project/HealthNavigator/backend/medical_knowledge.txt"
 EMBEDDING_MODEL_PATH = "D:/workspace/CV_project/HealthNavigator/backend/FlagEmbedding"
 LLM_MODEL_PATH = "/mnt/d/workspace/model/v3-DeepSeek-R1-Distill-Qwen-1.5B"
+FAISS_INDEX_PATH = "faiss_index" 
 DEFAULT_SUBJECT_TITLE = "健康咨询"
 MAX_SUBJECT_TITLE_LENGTH = 12
 TITLE_SUFFIX_PATTERNS = [
@@ -149,13 +150,34 @@ def init_rag_components():
             encode_kwargs={"normalize_embeddings": True},
         )
 
-    loader = TextLoader(KNOWLEDGE_PATH, encoding="utf-8")
-    documents = loader.load()
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=50)
-    chunks = text_splitter.split_documents(documents)
-    db = FAISS.from_documents(chunks, embed_model)
-    retriever = db.as_retriever(search_kwargs={"k": 4})
+    # ✅ 先尝试加载已有索引
+    if os.path.exists(FAISS_INDEX_PATH) and os.path.exists(os.path.join(FAISS_INDEX_PATH, "index.faiss")):
+        try:
+            db = FAISS.load_local(
+                FAISS_INDEX_PATH, 
+                embed_model, 
+                allow_dangerous_deserialization=True
+            )
+            print(f"[FAISS] 成功加载已有索引，路径: {FAISS_INDEX_PATH}")
+        except Exception as e:
+            print(f"[FAISS] 加载索引失败: {e}，将重新构建")
+            db = None
+    else:
+        print(f"[FAISS] 未找到索引，将重新构建")
+        db = None
+    
+    # 如果没有加载成功，重新构建
+    if db is None:
+        print("[FAISS] 开始构建索引...")
+        loader = TextLoader(KNOWLEDGE_PATH, encoding="utf-8")
+        documents = loader.load()
+        text_splitter = RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=50)
+        chunks = text_splitter.split_documents(documents)
+        db = FAISS.from_documents(chunks, embed_model)
+        db.save_local(FAISS_INDEX_PATH)
+        print(f"[FAISS] 索引已保存到 {FAISS_INDEX_PATH}")
 
+    # 检查模型服务
     try:
         response = requests.get(f"http://{WSL_IP}:{LOCAL_LLM_PORT}/v1/models", timeout=10)
         if response.status_code != 200:
@@ -163,10 +185,10 @@ def init_rag_components():
     except requests.exceptions.RequestException as exc:
         print(f"[LLM Warning] 无法连接模型服务: {exc}")
 
-    return chat_model, retriever
+    return chat_model, db
 
 
-local_chat_model, retriever = init_rag_components()
+local_chat_model, vectorstore = init_rag_components()
 
 
 def clean_model_output(text: str) -> str:
@@ -210,9 +232,28 @@ def build_subject_title_from_text(user_text: str) -> str:
 
 
 def retrieve_context(question: str):
-    docs = retriever.invoke(question)
-    context = "\n\n".join(doc.page_content for doc in docs)
-    return docs, context
+    # ✅ 使用 vectorstore.similarity_search_with_score
+    docs_with_scores = vectorstore.similarity_search_with_score(question, k=4)
+    
+    SIMILARITY_THRESHOLD = 0.5
+    
+    filtered_docs = []
+    for doc, score in docs_with_scores:
+        # 将 L2 距离转换为相似度（0-1之间）
+        similarity = 1 / (1 + score)
+        print(f"[RAG Debug] doc_score={score:.4f}, similarity={similarity:.4f}")
+        
+        if similarity >= SIMILARITY_THRESHOLD:
+            filtered_docs.append(doc)
+        else:
+            print(f"[RAG Debug] 文档相似度 {similarity:.4f} 低于阈值，已过滤")
+    
+    if not filtered_docs:
+        print("[RAG Debug] 没有相关文档，将触发保护机制")
+        return [], ""
+    
+    context = "\n\n".join(doc.page_content for doc in filtered_docs)
+    return filtered_docs, context
 
 
 def build_answer_prompt(context: str, question: str) -> str:

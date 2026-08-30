@@ -57,3 +57,8 @@ offload/
 
 # --- Docs (personal notes) ---
 docs/
+
+# FAISS 索引
+faiss_index/
+*.faiss
+*.pkl
