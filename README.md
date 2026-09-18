@@ -6,7 +6,7 @@
 
 - 前端：UniApp（Vue 3），面向手机端使用
 - 后端：FastAPI，单文件入口在 `backend/main.py`
-- 检索：`FlagEmbedding` 本地向量化 + `FAISS`
+- 检索：`bge-large-zh-v1.5` 本地向量化 + `FAISS`
 - 大模型：WSL 中运行的 vLLM OpenAI 兼容接口
 - 数据库：MySQL，保存用户、会话主题、聊天记录
 
@@ -17,8 +17,7 @@ HealthNavigator/
 ├─ backend/                     FastAPI 后端
 │  ├─ main.py                   后端入口
 │  ├─ requirements.txt          后端依赖
-│  ├─ medical_knowledge.txt     医疗知识库
-│  └─ FlagEmbedding/            本地嵌入模型目录
+│  └─ medical_knowledge.txt     医疗知识库
 ├─ frontend/                    UniApp 前端
 │  ├─ pages/                    页面
 │  ├─ static/                   静态资源
@@ -29,6 +28,8 @@ HealthNavigator/
 ├─ AGENTS.md
 └─ README.md
 ```
+
+本地模型权重不放在仓库内，统一存放在 `D:/workspace/model/`（如 `bge-large-zh-v1.5/`、`v3-DeepSeek-R1-Distill-Qwen-1.5B/`），后端通过绝对路径加载。
 
 ## 运行环境
 
@@ -66,7 +67,7 @@ FastAPI Backend
    └─ 头像上传
    ↓
 RAG Pipeline
-   ├─ FlagEmbedding
+   ├─ bge-large-zh-v1.5
    ├─ FAISS Top-K 检索
    ├─ LangChain Prompt 构造
    └─ vLLM 本地模型服务
@@ -265,7 +266,7 @@ http://localhost:8001/docs
 ### 当前实现细节
 
 - 知识库路径：`backend/medical_knowledge.txt`
-- 嵌入模型路径：`backend/FlagEmbedding`
+- 嵌入模型路径：`D:/workspace/model/bge-large-zh-v1.5`
 - 模型接口地址：`http://localhost:8000/v1`
 - 默认会话标题兜底：`健康咨询`
 
@@ -303,7 +304,7 @@ llamafactory-cli train ../training/deepseek_lora_sft.yaml
 
 ```text
 backend/medical_knowledge.txt
-backend/FlagEmbedding/
+D:/workspace/model/bge-large-zh-v1.5/
 ```
 
 ### 2. 后端启动后无法访问模型

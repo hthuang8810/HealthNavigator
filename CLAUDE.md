@@ -43,7 +43,7 @@ llamafactory-cli train ../training/deepseek_lora_sft.yaml
 
 ### RAG Pipeline
 ```
-User Query → FlagEmbedding (local, backend/FlagEmbedding/)
+User Query → bge-large-zh-v1.5 (local, D:/workspace/model/bge-large-zh-v1.5/)
            → FAISS retrieval (top-3, chunk_size=300, overlap=50)
            → LangChain prompt construction
            → DeepSeek-R1-1.5B (vLLM on WSL, port 8000)
@@ -84,7 +84,7 @@ Training framework (LLaMA-Factory) lives in root `LLaMA-Factory/` (gitignored, c
 
 ## Knowledge Base
 
-`backend/medical_knowledge.txt` — Medical Q&A dataset used for FAISS vector retrieval. Embedded locally using FlagEmbedding (BAAI/bge series).
+`backend/medical_knowledge.txt` — Medical Q&A dataset used for FAISS vector retrieval. Embedded locally using bge-large-zh-v1.5 (BAAI/bge series).
 
 ## Documentation
 

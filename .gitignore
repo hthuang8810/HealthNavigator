@@ -18,9 +18,6 @@ build/
 *.pth
 *.pt
 
-# --- Model download directories ---
-backend/FlagEmbedding/
-
 # --- Node / JavaScript ---
 node_modules/
 
